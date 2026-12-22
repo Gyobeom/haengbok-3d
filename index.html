@@ -54,6 +54,25 @@
     @media (max-width: 639px) {
       input[type="text"], input[type="number"], select, textarea { font-size: 16px !important; }
     }
+    /* Printable PDF Report Styles */
+    #printReport { display: none; }
+    @media print {
+      @page { size: A4 portrait; margin: 12mm; }
+      html, body {
+        height: auto !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      body > *:not(#printReport) { display: none !important; }
+      #printReport {
+        display: block !important;
+        width: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      }
+    }
     canvas {
       display: block;
       touch-action: none;
@@ -108,6 +127,8 @@
       <!-- Toggles -->
       <button id="btnToggleDims" class="text-xs px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 shrink-0" title="치수선 표시/숨김">치수 ON</button>
       <button id="btnToggleSnap" class="text-xs px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 shrink-0" title="벽면/50mm 자석 스냅">스냅 ON</button>
+      <button id="btnExportPNG" class="text-xs px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] shrink-0" title="현재 화면 PNG 이미지 저장">🖼️ PNG</button>
+      <button id="btnExportPDF" class="text-xs px-2 py-1 rounded-md border border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)] font-semibold hover:bg-[var(--primary)]/20 shrink-0" title="2D+3D 배치도 및 가구 치수표 PDF 저장/인쇄">📄 PDF</button>
       <button id="btnToggleTheme" class="hidden sm:inline-block text-xs px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] shrink-0" title="라이트/다크 모드 전환">🌙</button>
 
       <!-- Tablet Sidebar Toggle (sm..lg) -->
@@ -425,6 +446,9 @@
       </div>
     </aside>
   </div>
+
+  <!-- Hidden Print / PDF Report Container -->
+  <div id="printReport"></div>
 
 <script>
 (() => {
@@ -2363,6 +2387,166 @@
   // Theme & Resize Sync
   window.addEventListener('resize', resizeCanvas);
   window.addEventListener('themechange', render);
+
+  // =========================================================
+  // 12. EXPORT PNG IMAGE & PRINTABLE PDF REPORT
+  // =========================================================
+  function captureCurrentCanvasPNG(bgHex = null) {
+    const out = document.createElement('canvas');
+    const padTop = 44;
+    out.width = canvas.width;
+    out.height = canvas.height + Math.round(padTop * dpr);
+    const octx = out.getContext('2d');
+    const light = isLightTheme();
+    const bg = bgHex || (light ? '#f8fafc' : '#0f172a');
+    octx.fillStyle = bg;
+    octx.fillRect(0, 0, out.width, out.height);
+
+    // Header bar on exported image
+    octx.scale(dpr, dpr);
+    const { totalW, totalH } = getTotals();
+    octx.fillStyle = light ? '#0f172a' : '#f1f5f9';
+    octx.font = '700 15px -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif';
+    octx.textAlign = 'left';
+    octx.textBaseline = 'middle';
+    octx.fillText(`행복주택 3D 가구 배치도 (${totalW.toLocaleString()} × ${totalH.toLocaleString()} mm)`, 16, padTop / 2);
+
+    octx.fillStyle = light ? '#64748b' : '#94a3b8';
+    octx.font = '500 12px -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif';
+    octx.textAlign = 'right';
+    const nowStr = new Date().toLocaleDateString('ko-KR');
+    octx.fillText(`가구 ${furniture.length}개 · ${nowStr}`, viewW - 16, padTop / 2);
+
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.drawImage(canvas, 0, Math.round(padTop * dpr));
+    return out.toDataURL('image/png');
+  }
+
+  function downloadCurrentPNG() {
+    const prevSel = selectedId;
+    selectedId = null;
+    render();
+    const dataUrl = captureCurrentCanvasPNG();
+    selectedId = prevSel;
+    render();
+
+    const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `행복주택_가구배치_${dateTag}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function exportPDFReport() {
+    // Save current view state & theme
+    const prevCam = { ...cam };
+    const prevSel = selectedId;
+    const prevWall = wallMode;
+    const prevDims = showDims;
+    const wasDark = document.documentElement.classList.contains('dark');
+
+    // Temporarily switch to crisp light theme for clean white-paper PDF
+    if (wasDark) document.documentElement.classList.remove('dark');
+    selectedId = null;
+    showDims = true;
+
+    const { totalW, totalH } = getTotals();
+
+    // 1) Capture 3D Isometric snapshot
+    wallMode = 'auto';
+    cam = { ...DEFAULT_CAM, is2D: false, isFP: false, zoom: 1.02 };
+    render();
+    const img3D = canvas.toDataURL('image/png');
+
+    // 2) Capture 2D Top-Down Plan snapshot
+    cam = { ...DEFAULT_CAM, is2D: true, isFP: false, targetX: totalW / 2, targetY: totalH / 2, zoom: 0.98 };
+    render();
+    const img2D = canvas.toDataURL('image/png');
+
+    // Restore user's exact previous state
+    if (wasDark) document.documentElement.classList.add('dark');
+    cam = prevCam;
+    selectedId = prevSel;
+    wallMode = prevWall;
+    showDims = prevDims;
+    render();
+
+    // Build printable A4 HTML report
+    const arch = buildArchitecture();
+    const nowStr = new Date().toLocaleString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const rowsHtml = furniture.map((item, idx) => {
+      const col = checkCollision(item, arch.solidRects);
+      return `
+        <tr style="border-bottom:1px solid #e2e8f0;">
+          <td style="padding:6px 8px;text-align:center;color:#64748b;">${idx + 1}</td>
+          <td style="padding:6px 8px;font-weight:600;">
+            <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${item.color};border:1px solid rgba(0,0,0,0.2);margin-right:6px;vertical-align:middle;"></span>
+            ${item.name}
+          </td>
+          <td style="padding:6px 8px;font-family:monospace;text-align:right;">${item.w} × ${item.d} × ${item.h}</td>
+          <td style="padding:6px 8px;font-family:monospace;text-align:center;">${item.rot || 0}°</td>
+          <td style="padding:6px 8px;font-family:monospace;text-align:center;color:#475569;">(${item.x}, ${item.y})</td>
+          <td style="padding:6px 8px;text-align:center;font-weight:600;color:${col ? '#dc2626' : '#16a34a'};">${col ? '겹침 확인' : '정상'}</td>
+        </tr>
+      `;
+    }).join('');
+
+    const reportEl = document.getElementById('printReport');
+    reportEl.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:14px;">
+        <div>
+          <h1 style="margin:0;font-size:20px;font-weight:800;color:#0f172a;">행복주택 3D 가구 배치 리포트</h1>
+          <div style="margin-top:4px;font-size:12px;color:#475569;">
+            전체 치수: <strong>${totalW.toLocaleString()} × ${totalH.toLocaleString()} mm</strong>
+            · 침실1 ${dims.bed1W}×${dims.bed1H} · 거실 ${dims.livingW}×${dims.bed1H} · 침실2 ${dims.bed2W}×${dims.bed2H} · 발코니 깊이 ${dims.balcH} mm
+          </div>
+        </div>
+        <div style="font-size:11px;color:#64748b;text-align:right;">
+          작성일: ${nowStr}<br/>총 가구 수: ${furniture.length}개
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;">
+        <div style="border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#f8fafc;">
+          <div style="font-size:12px;font-weight:700;color:#334155;margin-bottom:6px;">2D 평면 배치도</div>
+          <img src="${img2D}" style="width:100%;height:auto;display:block;border-radius:4px;background:#ffffff;" />
+        </div>
+        <div style="border:1px solid #cbd5e1;border-radius:8px;padding:8px;background:#f8fafc;">
+          <div style="font-size:12px;font-weight:700;color:#334155;margin-bottom:6px;">3D 입체 배치도</div>
+          <img src="${img3D}" style="width:100%;height:auto;display:block;border-radius:4px;background:#ffffff;" />
+        </div>
+      </div>
+
+      <div style="font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">배치 가구 치수표 (단위: mm)</div>
+      <table style="width:100%;border-collapse:collapse;font-size:11.5px;border:1px solid #cbd5e1;">
+        <thead>
+          <tr style="background:#f1f5f9;border-bottom:1px solid #cbd5e1;color:#334155;">
+            <th style="padding:7px 8px;width:36px;">No</th>
+            <th style="padding:7px 8px;text-align:left;">가구명</th>
+            <th style="padding:7px 8px;text-align:right;">가로 × 깊이 × 높이</th>
+            <th style="padding:7px 8px;width:54px;">회전</th>
+            <th style="padding:7px 8px;width:100px;">중심좌표(X,Y)</th>
+            <th style="padding:7px 8px;width:68px;">상태</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml || '<tr><td colspan="6" style="padding:16px;text-align:center;color:#64748b;">배치된 가구가 없습니다.</td></tr>'}
+        </tbody>
+      </table>
+
+      <div style="margin-top:12px;font-size:10.5px;color:#64748b;line-height:1.5;">
+        ※ 도면 치수는 벽 중심선 기준이므로 실제 내경은 벽 두께(설정값 ${dims.outerWall}mm)에 따라 차이가 있을 수 있습니다. 현장 실측 후 상단 '실측 보정' 탭에서 수치를 수정해 최종 확인하세요.
+      </div>
+    `;
+
+    // Give images a tick to decode before print dialog
+    setTimeout(() => window.print(), 120);
+  }
+
+  document.getElementById('btnExportPNG').addEventListener('click', downloadCurrentPNG);
+  document.getElementById('btnExportPDF').addEventListener('click', exportPDFReport);
 
   // Init
   buildPresetUI();
