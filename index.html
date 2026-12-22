@@ -1,0 +1,2377 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="행복주택 3D" />
+  <title>행복주택 3D 가구 배치 시뮬레이터</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --content: #f1f5f9;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #e2e8f0;
+      --secondary-foreground: #1e293b;
+      --link: #2563eb;
+      --error: #dc2626;
+    }
+    html.dark {
+      --background: #0f172a;
+      --content: #1e293b;
+      --card: #162032;
+      --border: #334155;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --secondary: #273549;
+      --secondary-foreground: #e2e8f0;
+      --link: #60a5fa;
+      --error: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+      overscroll-behavior: none;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    @media (max-width: 639px) {
+      input[type="text"], input[type="number"], select, textarea { font-size: 16px !important; }
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scroll-thin::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 999px;
+    }
+    .scroll-thin::-webkit-scrollbar-track { background: transparent; }
+    input[type="number"]::-webkit-inner-spin-button { opacity: 0.7; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased flex flex-col h-[100dvh] w-screen overflow-hidden">
+
+  <!-- Top Header Bar (Mobile-optimized 2-row compact layout) -->
+  <header class="shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 border-b border-[var(--border)] bg-[var(--card)]">
+    <div class="flex items-center justify-between gap-2 min-w-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-xs shrink-0">3D</div>
+        <div class="min-w-0">
+          <h1 class="text-xs sm:text-sm font-semibold truncate leading-tight">행복주택 3D 가구 배치</h1>
+          <p id="dimsSubtitle" class="hidden sm:block text-xs text-[var(--muted-foreground)] truncate">도면 기준 6,740 × 9,145 mm · 드래그로 가구 이동 / 빈 공간 드래그로 3D 회전</p>
+        </div>
+      </div>
+      <!-- Mobile-only right buttons -->
+      <div class="flex sm:hidden items-center gap-1.5 shrink-0">
+        <button id="btnToggleThemeMob" class="text-xs px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" title="테마 전환">🌙</button>
+        <button id="btnToggleSidebar" class="text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">가구/치수</button>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap pb-0.5 sm:pb-0">
+      <!-- View Presets -->
+      <div class="inline-flex rounded-md border border-[var(--border)] overflow-hidden text-xs shrink-0">
+        <button id="btnView3D" class="px-2 sm:px-2.5 py-1 font-medium bg-[var(--primary)] text-[var(--primary-foreground)] transition">3D 기본</button>
+        <button id="btnViewEye" class="px-2 sm:px-2.5 py-1 font-medium bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition border-l border-[var(--border)]">가로</button>
+        <button id="btnViewFP" class="px-2 sm:px-2.5 py-1 font-medium bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition border-l border-[var(--border)]">🚶사람</button>
+        <button id="btnViewTop" class="px-2 sm:px-2.5 py-1 font-medium bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] transition border-l border-[var(--border)]">2D 평면</button>
+      </div>
+
+      <!-- Wall Mode -->
+      <select id="wallModeSelect" class="text-xs px-1.5 sm:px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] shrink-0">
+        <option value="auto">벽: 자동</option>
+        <option value="half">벽: 반벽</option>
+        <option value="full">벽: 전체</option>
+        <option value="low">벽: 바닥선</option>
+      </select>
+
+      <!-- Toggles -->
+      <button id="btnToggleDims" class="text-xs px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 shrink-0" title="치수선 표시/숨김">치수 ON</button>
+      <button id="btnToggleSnap" class="text-xs px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 shrink-0" title="벽면/50mm 자석 스냅">스냅 ON</button>
+      <button id="btnToggleTheme" class="hidden sm:inline-block text-xs px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)] shrink-0" title="라이트/다크 모드 전환">🌙</button>
+
+      <!-- Tablet Sidebar Toggle (sm..lg) -->
+      <button id="btnToggleSidebarTab" class="hidden sm:inline-block lg:hidden text-xs px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium shrink-0">가구/치수 패널</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex min-h-0 relative overflow-hidden">
+
+    <!-- 3D/2D Viewport -->
+    <main class="flex-1 relative min-w-0 min-h-0 overflow-hidden bg-[var(--content)]">
+      <canvas id="viewport" class="w-full h-full"></canvas>
+
+      <!-- Floating Bottom-Left Controls (Zoom / Sample) -->
+      <div class="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 flex-wrap pointer-events-auto">
+        <div class="inline-flex rounded-md border border-[var(--border)] bg-[var(--card)]/95 shadow-sm overflow-hidden text-xs">
+          <button id="btnZoomIn" class="px-2.5 py-1.5 hover:bg-[var(--secondary)] font-semibold" title="확대">＋</button>
+          <button id="btnZoomOut" class="px-2.5 py-1.5 hover:bg-[var(--secondary)] border-l border-[var(--border)] font-semibold" title="축소">－</button>
+          <button id="btnResetCam" class="px-2 sm:px-2.5 py-1.5 hover:bg-[var(--secondary)] border-l border-[var(--border)]" title="시점 초기화">↺</button>
+        </div>
+        <button id="btnLoadSample" class="hidden sm:inline-block text-xs px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] shadow-sm">예시 배치</button>
+        <button id="btnClearAll" class="hidden sm:inline-block text-xs px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)] shadow-sm">전체 비우기</button>
+      </div>
+
+      <!-- Floating Top-Left Selected Furniture Quick Action Bar -->
+      <div id="quickActionBar" class="hidden absolute top-2.5 left-2.5 items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 shadow-md text-xs flex-wrap max-w-[calc(100%-20px)]">
+        <span id="quickName" class="font-semibold text-[var(--foreground)] mr-0.5"></span>
+        <span id="quickSize" class="font-mono text-[var(--muted-foreground)] mr-0.5"></span>
+        <button id="btnQuickRotL" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]" title="반시계 90° 회전">↺</button>
+        <button id="btnQuickRotR" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]" title="시계 90° 회전 (R)">↻ 90°</button>
+        <button id="btnQuickDup" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]" title="복제 (D)">복제</button>
+        <button id="btnQuickEditMob" class="lg:hidden px-2 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">치수</button>
+        <button id="btnQuickDel" class="px-2 py-1 rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--secondary)]" title="삭제 (Del)">삭제</button>
+      </div>
+
+      <!-- Floating Bottom-Right Camera Angle Sliders (Orbit mode, collapsible on mobile) -->
+      <div id="orbitControlBox" class="absolute bottom-2.5 right-2.5 flex flex-col gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 shadow-sm text-xs pointer-events-auto">
+        <button id="btnToggleAngles" class="sm:hidden flex items-center justify-between gap-2 font-semibold text-[var(--foreground)] py-0.5">
+          <span>각도 조절</span>
+          <span id="angleChevron">▾</span>
+        </button>
+        <div id="angleSliderBody" class="hidden sm:flex flex-col gap-1.5 w-44 sm:w-56 pt-1 sm:pt-0">
+          <label class="flex items-center justify-between gap-1.5 text-[var(--muted-foreground)]">
+            <span class="shrink-0 font-medium text-[var(--foreground)]">상하</span>
+            <input id="sliderTilt" type="range" min="0" max="89" step="1" value="45" class="flex-1 accent-[var(--primary)] cursor-pointer" />
+            <span id="readoutTilt" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">45°</span>
+          </label>
+          <label class="flex items-center justify-between gap-1.5 text-[var(--muted-foreground)]">
+            <span class="shrink-0 font-medium text-[var(--foreground)]">좌우</span>
+            <input id="sliderYaw" type="range" min="-180" max="180" step="1" value="-30" class="flex-1 accent-[var(--primary)] cursor-pointer" />
+            <span id="readoutYaw" class="font-mono tabular-nums w-8 text-right text-[var(--foreground)]">-30°</span>
+          </label>
+          <div class="text-[11px] text-[var(--muted-foreground)] flex justify-between">
+            <span>0° 가로</span>
+            <span>90° 위에서</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- First-Person Standing Controls Overlay (shown only in FP mode) -->
+      <div id="fpControlBox" class="hidden absolute top-2.5 left-2.5 right-2.5 flex-wrap items-start justify-between gap-2 pointer-events-none">
+        <!-- Quick standing spots + eye height -->
+        <div class="pointer-events-auto flex flex-col gap-1.5 px-2.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 shadow-md text-xs max-w-full">
+          <div class="flex items-center gap-1 overflow-x-auto no-scrollbar whitespace-nowrap">
+            <span class="font-semibold text-[var(--foreground)] mr-0.5">위치:</span>
+            <button data-spot="entry" class="fp-spot px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">현관</button>
+            <button data-spot="living" class="fp-spot px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">거실</button>
+            <button data-spot="kitchen" class="fp-spot px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">주방</button>
+            <button data-spot="bed1" class="fp-spot px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">침실1</button>
+            <button data-spot="bed2" class="fp-spot px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">침실2</button>
+          </div>
+          <div class="flex items-center gap-3 flex-wrap">
+            <label class="flex items-center gap-1.5 text-[var(--muted-foreground)]">
+              <span>눈높이</span>
+              <input id="sliderEyeH" type="range" min="900" max="1900" step="50" value="1650" class="w-24 accent-[var(--primary)] cursor-pointer" />
+              <span id="readoutEyeH" class="font-mono text-[var(--foreground)] w-12">165cm</span>
+            </label>
+            <span class="hidden sm:inline text-[11px] text-[var(--muted-foreground)]">드래그: 둘러보기 · WASD/방향키: 걷기</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- First-Person Mini-map & Walk Pad (Bottom-Right in FP mode) -->
+      <div id="fpMiniBox" class="hidden absolute bottom-2.5 right-2.5 items-end gap-2 pointer-events-auto">
+        <!-- Walk D-pad (touch-friendly) -->
+        <div class="grid grid-cols-3 gap-1 p-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 shadow-md text-xs">
+          <div></div>
+          <button id="btnWalkFwd" class="w-9 h-9 sm:w-7 sm:h-7 rounded border border-[var(--border)] active:bg-[var(--secondary)] hover:bg-[var(--secondary)] font-bold" title="앞으로 (W)">▲</button>
+          <div></div>
+          <button id="btnWalkLeft" class="w-9 h-9 sm:w-7 sm:h-7 rounded border border-[var(--border)] active:bg-[var(--secondary)] hover:bg-[var(--secondary)] font-bold" title="왼쪽 (A)">◀</button>
+          <button id="btnWalkBack" class="w-9 h-9 sm:w-7 sm:h-7 rounded border border-[var(--border)] active:bg-[var(--secondary)] hover:bg-[var(--secondary)] font-bold" title="뒤로 (S)">▼</button>
+          <button id="btnWalkRight" class="w-9 h-9 sm:w-7 sm:h-7 rounded border border-[var(--border)] active:bg-[var(--secondary)] hover:bg-[var(--secondary)] font-bold" title="오른쪽 (D)">▶</button>
+        </div>
+        <!-- Clickable Mini-map -->
+        <div class="p-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)]/95 shadow-md flex flex-col items-center gap-0.5">
+          <canvas id="miniMap" width="94" height="126" class="rounded cursor-crosshair border border-[var(--border)]"></canvas>
+          <span class="text-[10px] text-[var(--muted-foreground)]">터치: 이동</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Control Sidebar (Full-screen drawer on mobile with close bar) -->
+    <aside id="sidebar" class="hidden lg:flex flex-col w-full sm:w-80 xl:w-[340px] shrink-0 border-l border-[var(--border)] bg-[var(--card)] min-h-0 z-30 absolute lg:static right-0 top-0 bottom-0 shadow-xl lg:shadow-none">
+      <!-- Mobile Drawer Close Header -->
+      <div class="flex lg:hidden items-center justify-between px-3 py-2 border-b border-[var(--border)] bg-[var(--background)]">
+        <span class="text-xs font-semibold">가구 배치 · 실측 치수 패널</span>
+        <div class="flex items-center gap-1.5">
+          <button id="btnLoadSampleMob" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">예시 배치</button>
+          <button id="btnClearAllMob" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)]">비우기</button>
+          <button id="btnCloseSidebar" class="text-xs px-2.5 py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">✕ 3D 보기</button>
+        </div>
+      </div>
+      <!-- Sidebar Tabs -->
+      <div class="shrink-0 grid grid-cols-3 border-b border-[var(--border)] text-xs font-medium">
+        <button data-tab="add" class="tab-btn py-2.5 text-center border-b-2 border-[var(--primary)] text-[var(--foreground)]">가구 추가</button>
+        <button data-tab="edit" class="tab-btn py-2.5 text-center border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">배치 목록 (<span id="itemCount">0</span>)</button>
+        <button data-tab="measure" class="tab-btn py-2.5 text-center border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">실측 보정</button>
+      </div>
+
+      <!-- TAB 1: ADD FURNITURE -->
+      <div id="tab-add" class="tab-panel flex-1 overflow-y-auto scroll-thin p-3 space-y-4">
+        <!-- Custom Furniture Input -->
+        <section class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold">내 가구 치수 직접 입력 (mm)</h2>
+            <span class="text-xs text-[var(--muted-foreground)]">100cm = 1000mm</span>
+          </div>
+          <div class="space-y-2">
+            <input id="customName" type="text" placeholder="예: 기존 안방 옷장, 퀸 침대" class="w-full text-xs px-2.5 py-1.5 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+            <div class="grid grid-cols-3 gap-1.5">
+              <label class="text-xs text-[var(--muted-foreground)]">
+                가로(W)
+                <input id="customW" type="number" min="100" max="5000" step="10" value="1200" class="mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+              </label>
+              <label class="text-xs text-[var(--muted-foreground)]">
+                깊이(D)
+                <input id="customD" type="number" min="100" max="5000" step="10" value="600" class="mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+              </label>
+              <label class="text-xs text-[var(--muted-foreground)]">
+                높이(H)
+                <input id="customH" type="number" min="50" max="2400" step="10" value="800" class="mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <label class="text-xs text-[var(--muted-foreground)]">
+                모양 스타일
+                <select id="customStyle" class="mt-0.5 w-full text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
+                  <option value="box">수납장/박스</option>
+                  <option value="bed">침대</option>
+                  <option value="sofa">소파</option>
+                  <option value="table">테이블/책상</option>
+                  <option value="wardrobe">옷장</option>
+                  <option value="appliance">가전(냉장고/세탁기)</option>
+                  <option value="chair">의자</option>
+                </select>
+              </label>
+              <label class="text-xs text-[var(--muted-foreground)]">
+                색상
+                <div class="mt-0.5 flex items-center gap-1.5">
+                  <input id="customColor" type="color" value="#c8a882" class="h-7 w-10 rounded border border-[var(--border)] bg-transparent cursor-pointer" />
+                  <select id="customRoom" class="flex-1 text-xs px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" title="배치할 방">
+                    <option value="living">거실에 배치</option>
+                    <option value="bed1">침실1에 배치</option>
+                    <option value="bed2">침실2에 배치</option>
+                    <option value="kitchen">주방에 배치</option>
+                    <option value="balcony">발코니에 배치</option>
+                  </select>
+                </div>
+              </label>
+            </div>
+            <button id="btnAddCustom" class="w-full py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 transition">+ 내 가구 추가하기</button>
+          </div>
+        </section>
+
+        <!-- Preset Catalog -->
+        <section class="space-y-3">
+          <h2 class="text-xs font-semibold text-[var(--muted-foreground)]">자주 쓰는 가구 프리셋 (클릭하여 추가)</h2>
+          <div id="presetCatalog" class="space-y-3"></div>
+        </section>
+      </div>
+
+      <!-- TAB 2: EDIT SELECTED & LIST -->
+      <div id="tab-edit" class="tab-panel hidden flex-1 overflow-y-auto scroll-thin p-3 space-y-3">
+        <!-- Selected Item Inspector -->
+        <section id="inspectorBox" class="hidden p-3 rounded-lg border border-[var(--primary)] bg-[var(--background)] space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-xs font-semibold">선택한 가구 편집</h2>
+            <span id="collisionBadge" class="hidden text-xs px-1.5 py-0.5 rounded bg-[var(--error)] text-white font-medium">겹침/벽충돌</span>
+          </div>
+          <input id="editName" type="text" class="w-full text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+          <div class="grid grid-cols-3 gap-1.5">
+            <label class="text-xs text-[var(--muted-foreground)]">
+              가로(W)
+              <input id="editW" type="number" step="10" min="100" max="5000" class="mt-0.5 w-full font-mono text-xs px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              깊이(D)
+              <input id="editD" type="number" step="10" min="100" max="5000" class="mt-0.5 w-full font-mono text-xs px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              높이(H)
+              <input id="editH" type="number" step="10" min="50" max="2400" class="mt-0.5 w-full font-mono text-xs px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+            </label>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <label class="text-xs text-[var(--muted-foreground)]">
+              X 위치
+              <input id="editX" type="number" step="10" class="mt-0.5 w-full font-mono text-xs px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              Y 위치
+              <input id="editY" type="number" step="10" class="mt-0.5 w-full font-mono text-xs px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              회전(°)
+              <input id="editRot" type="number" step="15" class="mt-0.5 w-full font-mono text-xs px-1.5 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]" />
+            </label>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <label class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+              색상
+              <input id="editColor" type="color" class="h-6 w-8 rounded border border-[var(--border)] bg-transparent cursor-pointer" />
+            </label>
+            <div class="flex items-center gap-1">
+              <button id="btnEditRot90" class="text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">90° 회전</button>
+              <button id="btnEditDup" class="text-xs px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">복제</button>
+              <button id="btnEditDel" class="text-xs px-2 py-1 rounded border border-[var(--border)] text-[var(--error)] hover:bg-[var(--secondary)]">삭제</button>
+            </div>
+          </div>
+          <div id="clearanceInfo" class="text-xs text-[var(--muted-foreground)] pt-1.5 border-t border-[var(--border)] font-mono leading-relaxed"></div>
+        </section>
+
+        <div id="noSelectionHint" class="p-3 rounded-lg border border-dashed border-[var(--border)] text-xs text-[var(--muted-foreground)] text-center">
+          3D 화면에서 가구를 클릭하면 여기서 치수·위치를 정밀 수정할 수 있습니다.
+        </div>
+
+        <!-- Placed Furniture List -->
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-[var(--muted-foreground)]">배치된 가구 목록</h2>
+            <button id="btnExportJSON" class="text-xs text-[var(--link)] hover:underline">저장/불러오기</button>
+          </div>
+          <div id="placedList" class="space-y-1.5"></div>
+        </section>
+
+        <!-- Save/Load Box (toggled) -->
+        <section id="jsonBox" class="hidden p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] space-y-2">
+          <div class="text-xs font-semibold">배치 데이터 백업 (JSON)</div>
+          <textarea id="jsonArea" rows="4" class="w-full font-mono text-xs p-2 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]"></textarea>
+          <div class="flex gap-1.5">
+            <button id="btnCopyJSON" class="flex-1 text-xs py-1 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)]">복사</button>
+            <button id="btnImportJSON" class="flex-1 text-xs py-1 rounded bg-[var(--primary)] text-[var(--primary-foreground)]">불러오기 적용</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 3: REAL MEASUREMENT CALIBRATION -->
+      <div id="tab-measure" class="tab-panel hidden flex-1 overflow-y-auto scroll-thin p-3 space-y-3">
+        <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--muted-foreground)] leading-relaxed">
+          도면 치수는 보통 <strong class="text-[var(--foreground)]">벽 중심선 기준</strong>이므로 실제 내경은 벽 두께만큼 100~200mm 작습니다. 현장 실측 후 아래 값을 수정하면 3D 평면도가 즉시 반영됩니다.
+        </div>
+
+        <section class="space-y-2">
+          <h2 class="text-xs font-semibold">주요 구간 치수 보정 (mm)</h2>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="text-xs text-[var(--muted-foreground)]">
+              침실1 가로 (도면 3020)
+              <input data-dim="bed1W" type="number" step="10" class="dim-input mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              거실 가로 (도면 3720)
+              <input data-dim="livingW" type="number" step="10" class="dim-input mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              침실2 세로 (도면 2705)
+              <input data-dim="bed2H" type="number" step="10" class="dim-input mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              욕실 세로 (도면 1705)
+              <input data-dim="bathH" type="number" step="10" class="dim-input mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              침실1·거실 세로 (3235)
+              <input data-dim="bed1H" type="number" step="10" class="dim-input mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              발코니 깊이 (도면 1500)
+              <input data-dim="balcH" type="number" step="10" class="dim-input mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              외벽 두께 (기본 180)
+              <input data-dim="outerWall" type="number" step="10" class="dim-input mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </label>
+            <label class="text-xs text-[var(--muted-foreground)]">
+              천장 높이 (기본 2300)
+              <input data-dim="ceilH" type="number" step="50" class="dim-input mt-0.5 w-full font-mono text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)]" />
+            </label>
+          </div>
+          <button id="btnResetDims" class="w-full text-xs py-1.5 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">도면 기본 치수로 복원</button>
+        </section>
+
+        <!-- Field Measurement Checklist -->
+        <section class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] space-y-1.5">
+          <h2 class="text-xs font-semibold">현장 실측 필수 체크리스트</h2>
+          <ul class="text-xs text-[var(--muted-foreground)] space-y-1 list-disc pl-4 leading-relaxed">
+            <li><strong class="text-[var(--foreground)]">냉장고장 폭·깊이·높이</strong> (주방 상단 알코브)</li>
+            <li><strong class="text-[var(--foreground)]">침실1↔거실 가벽 길이</strong> 및 문 열림 반경</li>
+            <li><strong class="text-[var(--foreground)]">침실2 신발장 돌출 깊이</strong> 및 남는 벽면 폭</li>
+            <li><strong class="text-[var(--foreground)]">발코니 세탁기 자리</strong> (좌측 수도/배수구 폭·깊이)</li>
+            <li><strong class="text-[var(--foreground)]">창틀 아래 높이 & 콘센트 위치</strong> (침대/책상 간섭 확인)</li>
+            <li><strong class="text-[var(--foreground)]">현관문·엘리베이터 폭/높이</strong> (대형 가구 반입 여부)</li>
+          </ul>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+<script>
+(() => {
+  // =========================================================
+  // 1. FLOOR PLAN DATA & PARAMETRIC MODEL (mm)
+  // =========================================================
+  const DEFAULT_DIMS = {
+    bed1W: 3020,      // Bottom-left width (침실1)
+    livingW: 3720,    // Bottom-right width (거실/주방)
+    bed2W: 2670,      // Top-left width (침실2 + 신발장)
+    entryW: 2965,     // Top-center width (현관 + 창고)
+    topRightNotchW: 1105, // Top-right AD/PD
+    topRightNotchH: 1410, // Top-right AD/PD height & 현관 depth
+    bed2H: 2705,      // 침실2 depth
+    bathH: 1705,      // 욕실 depth
+    bed1H: 3235,      // 침실1 depth
+    balcH: 1500,      // 발코니 depth
+    outerWall: 180,
+    innerWall: 120,
+    ceilH: 2300
+  };
+
+  let dims = { ...DEFAULT_DIMS };
+
+  function getTotals() {
+    const totalW = dims.bed1W + dims.livingW;
+    const livingZoneH = dims.bed2H + dims.bathH + dims.bed1H;
+    const totalH = livingZoneH + dims.balcH;
+    return { totalW, livingZoneH, totalH };
+  }
+
+  // =========================================================
+  // 2. FURNITURE PRESETS & STATE
+  // =========================================================
+  const PRESET_GROUPS = [
+    {
+      title: '침실 가구',
+      items: [
+        { name: '퀸 침대 (Q)', w: 1550, d: 2050, h: 520, style: 'bed', color: '#d9d0c5', room: 'bed1' },
+        { name: '슈퍼싱글 침대 (SS)', w: 1150, d: 2050, h: 500, style: 'bed', color: '#cfd8dc', room: 'bed2' },
+        { name: '킹 침대 (K)', w: 1700, d: 2100, h: 520, style: 'bed', color: '#d7ccc8', room: 'bed1' },
+        { name: '옷장 (1200)', w: 1200, d: 600, h: 2000, style: 'wardrobe', color: '#e6dfd5', room: 'bed2' },
+        { name: '행거/드레스룸 (1500)', w: 1500, d: 500, h: 1900, style: 'wardrobe', color: '#d5c7b8', room: 'bed2' },
+        { name: '화장대', w: 800, d: 450, h: 1250, style: 'table', color: '#e0d3c3', room: 'bed1' },
+        { name: '협탁/서랍장', w: 500, d: 420, h: 550, style: 'box', color: '#c8a882', room: 'bed1' }
+      ]
+    },
+    {
+      title: '거실 가구',
+      items: [
+        { name: '3인 소파', w: 2100, d: 900, h: 820, style: 'sofa', color: '#9aa8b8', room: 'living' },
+        { name: '2인 소파', w: 1550, d: 850, h: 800, style: 'sofa', color: '#a8b5a2', room: 'living' },
+        { name: 'TV 거실장', w: 1800, d: 400, h: 480, style: 'box', color: '#c4a484', room: 'living' },
+        { name: '소파 테이블', w: 1000, d: 550, h: 400, style: 'table', color: '#d4be9e', room: 'living' },
+        { name: '스탠드 TV (65")', w: 1450, d: 350, h: 1250, style: 'appliance', color: '#45505e', room: 'living' }
+      ]
+    },
+    {
+      title: '주방 · 가전 · 서재',
+      items: [
+        { name: '양문형 냉장고', w: 910, d: 750, h: 1820, style: 'appliance', color: '#d5dce3', room: 'kitchen' },
+        { name: '김치냉장고', w: 660, d: 700, h: 1800, style: 'appliance', color: '#cfd6de', room: 'kitchen' },
+        { name: '4인 식탁', w: 1200, d: 750, h: 740, style: 'table', color: '#d8c3a5', room: 'kitchen' },
+        { name: '2인 원형/사각 식탁', w: 800, d: 800, h: 740, style: 'table', color: '#e3d5ca', room: 'kitchen' },
+        { name: '책상 (1200)', w: 1200, d: 600, h: 740, style: 'table', color: '#c9b199', room: 'bed2' },
+        { name: '책상 의자', w: 600, d: 600, h: 880, style: 'chair', color: '#6b7280', room: 'bed2' },
+        { name: '책장 (800)', w: 800, d: 300, h: 1800, style: 'wardrobe', color: '#d2b89c', room: 'bed2' },
+        { name: '세탁기/건조기', w: 680, d: 750, h: 990, style: 'appliance', color: '#e2e8f0', room: 'balcony' }
+      ]
+    }
+  ];
+
+  const SAMPLE_FURNITURE = [
+    { id: 'f1', name: '퀸 침대 (Q)', x: 1120, y: 5900, w: 1550, d: 2050, h: 520, rot: 0, style: 'bed', color: '#d9d0c5' },
+    { id: 'f2', name: '협탁', x: 2200, y: 5120, w: 480, d: 420, h: 550, rot: 0, style: 'box', color: '#c8a882' },
+    { id: 'f3', name: '3인 소파', x: 6050, y: 6050, w: 2100, d: 900, h: 820, rot: 90, style: 'sofa', color: '#8fa3b8' },
+    { id: 'f4', name: 'TV 거실장', x: 3320, y: 6450, w: 1600, d: 400, h: 480, rot: 90, style: 'box', color: '#c4a484' },
+    { id: 'f5', name: '소파 테이블', x: 4880, y: 6050, w: 1000, d: 550, h: 400, rot: 90, style: 'table', color: '#d4be9e' },
+    { id: 'f6', name: '양문형 냉장고', x: 4720, y: 1840, w: 900, d: 740, h: 1820, rot: 0, style: 'appliance', color: '#d5dce3' },
+    { id: 'f7', name: '2인 식탁', x: 4650, y: 3500, w: 1100, d: 700, h: 740, rot: 0, style: 'table', color: '#d8c3a5' },
+    { id: 'f8', name: '책상 (1200)', x: 850, y: 550, w: 1200, d: 600, h: 740, rot: 0, style: 'table', color: '#c9b199' },
+    { id: 'f9', name: '옷장 (1200)', x: 1000, y: 2300, w: 1200, d: 580, h: 2000, rot: 0, style: 'wardrobe', color: '#e6dfd5' },
+    { id: 'f10', name: '세탁기/건조기', x: 600, y: 8380, w: 680, d: 750, h: 990, rot: 0, style: 'appliance', color: '#e2e8f0' }
+  ];
+
+  let furniture = [];
+  let selectedId = null;
+  let wallMode = 'auto'; // 'auto' | 'half' | 'full' | 'low'
+  let showDims = true;
+  let snapEnabled = true;
+
+  // Camera state
+  const DEFAULT_CAM = {
+    azimuth: -0.52,     // radians (matches uploaded 3D isometric angle!)
+    elevation: 0.78,    // radians (~45 deg)
+    zoom: 1.0,
+    targetX: 3370,
+    targetY: 4570,
+    targetZ: 400,
+    is2D: false,
+    isFP: false
+  };
+  let cam = { ...DEFAULT_CAM };
+
+  // First-person standing camera state (in mm, standing in living room looking toward kitchen/entry)
+  const FP_SPOTS = {
+    entry:   { x: 3500, y: 1100, yaw: Math.PI, pitch: -0.05 },        // 현관에서 거실 쪽 바라보기
+    living:  { x: 4700, y: 6900, yaw: -0.25,   pitch: -0.04 },        // 거실 발코니 앞에서 주방/방 쪽 바라보기
+    kitchen: { x: 4600, y: 2900, yaw: Math.PI - 0.15, pitch: -0.05 }, // 주방에서 거실 쪽 바라보기
+    bed1:    { x: 2450, y: 5200, yaw: -2.25,   pitch: -0.08 },        // 침실1 입구에서 침대/창문 바라보기
+    bed2:    { x: 2150, y: 2150, yaw: -0.85,   pitch: -0.08 }         // 침실2 입구에서 방 안 바라보기
+  };
+  let fp = { x: 4700, y: 6900, z: 1650, yaw: -0.25, pitch: -0.04 };
+
+  // =========================================================
+  // 3. LOCAL STORAGE PERSISTENCE
+  // =========================================================
+  const STORAGE_KEY = 'haengbok_3d_planner_v1';
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ dims, furniture }));
+    } catch (_) {}
+  }
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.dims) dims = { ...DEFAULT_DIMS, ...parsed.dims };
+        if (Array.isArray(parsed.furniture)) {
+          furniture = parsed.furniture;
+          return;
+        }
+      }
+    } catch (_) {}
+    furniture = SAMPLE_FURNITURE.map(f => ({ ...f }));
+  }
+  loadState();
+
+  // =========================================================
+  // 4. ARCHITECTURE GEOMETRY BUILDER (WALLS, ROOMS, FIXTURES)
+  // =========================================================
+  function buildArchitecture() {
+    const { totalW, livingZoneH, totalH } = getTotals();
+    const ow = dims.outerWall;
+    const iw = dims.innerWall;
+    const yBed2 = dims.bed2H;
+    const yBath = dims.bed2H + dims.bathH;
+    const yBalc = livingZoneH;
+    const xBed1 = dims.bed1W;
+    const xNotch = totalW - dims.topRightNotchW;
+    const yNotch = dims.topRightNotchH;
+
+    // Rooms (floors at Z = 0)
+    const rooms = [
+      { id: 'bed2', label: '침실2', x: ow, y: ow, w: dims.bed2W - ow, h: yBed2 - ow, type: 'wood' },
+      { id: 'entry', label: '현관', x: dims.bed2W, y: ow, w: 1580, h: yNotch - ow, type: 'tile_light' },
+      { id: 'pantry', label: '창고', x: dims.bed2W + 1580, y: ow, w: xNotch - (dims.bed2W + 1580), h: yNotch - ow, type: 'tile_dark' },
+      { id: 'adpd_top', label: 'AD/PD', x: xNotch, y: 0, w: dims.topRightNotchW, h: yNotch, type: 'void' },
+      { id: 'adpd_mid', label: 'AD/PD', x: ow, y: yBed2, w: 520, h: dims.bathH, type: 'void' },
+      { id: 'bath', label: '욕실', x: ow + 520, y: yBed2, w: xBed1 - (ow + 520) - 60, h: dims.bathH, type: 'tile_bath' },
+      { id: 'bed1', label: '침실1', x: ow, y: yBath, w: xBed1 - ow, h: dims.bed1H, type: 'wood' },
+      { id: 'hall_kitchen', label: '주방/식당', x: dims.bed2W, y: yNotch, w: totalW - dims.bed2W - ow, h: yBath - yNotch, type: 'wood' },
+      { id: 'living', label: '거실', x: xBed1, y: yBath, w: totalW - xBed1 - ow, h: dims.bed1H, type: 'wood' },
+      { id: 'balcony', label: '발코니', x: ow, y: yBalc, w: totalW - 1400 - ow, h: dims.balcH - ow, type: 'tile_dark' },
+      { id: 'ac_room', label: '실외기실', x: totalW - 1400, y: yBalc, w: 1400 - ow, h: dims.balcH - ow, type: 'tile_dark' }
+    ];
+
+    // Wall height logic
+    let fullH = dims.ceilH;
+    if (!cam.isFP) {
+      if (wallMode === 'half') fullH = 1000;
+      else if (wallMode === 'low') fullH = 180;
+    }
+
+    // Helper: determines if an exterior wall faces the camera (for auto-cutaway)
+    const camDirX = Math.sin(cam.azimuth) * Math.cos(cam.elevation);
+    const camDirY = Math.cos(cam.azimuth) * Math.cos(cam.elevation);
+
+    function wallHForSide(side) {
+      if (cam.isFP) return dims.ceilH;
+      if (wallMode !== 'auto') return fullH;
+      if (cam.is2D) return 220;
+      const isLowAngle = cam.elevation < 0.42;
+      const cutH = isLowAngle ? 120 : 380;
+      const thresh = isLowAngle ? 0.05 : 0.15;
+      if (side === 'south' && camDirY > thresh) return cutH;
+      if (side === 'north' && camDirY < -thresh) return cutH;
+      if (side === 'east' && camDirX > thresh) return cutH;
+      if (side === 'west' && camDirX < -thresh) return cutH;
+      return fullH;
+    }
+
+    // Wall definitions: { x1, y1, x2, y2, thick, h, side, kind }
+    // kind: 'wall' | 'window' | 'railing'
+    const walls = [];
+    const addWall = (x1, y1, x2, y2, thick, side, kind = 'wall', customH = null) => {
+      const h = customH !== null ? customH : wallHForSide(side);
+      walls.push({ x1, y1, x2, y2, thick, h, side, kind });
+    };
+
+    // --- OUTER PERIMETER ---
+    // Left (West) wall
+    addWall(ow / 2, 0, ow / 2, totalH, ow, 'west');
+    // Top (North) wall (with 침실2 window & 현관문)
+    addWall(0, ow / 2, 700, ow / 2, ow, 'north');
+    addWall(700, ow / 2, 1950, ow / 2, ow, 'north', 'window'); // 침실2 창문
+    addWall(1950, ow / 2, 2950, ow / 2, ow, 'north');
+    addWall(2950, ow / 2, 3950, ow / 2, ow, 'north', 'door_entry'); // 현관문
+    addWall(3950, ow / 2, xNotch, ow / 2, ow, 'north');
+    // Top-right AD/PD step
+    addWall(xNotch, 0, xNotch, yNotch, ow, 'east');
+    addWall(xNotch, yNotch, totalW, yNotch, ow, 'north');
+    // Right (East) wall
+    addWall(totalW - ow / 2, yNotch, totalW - ow / 2, totalH, ow, 'east');
+    // Bottom (South) balcony exterior wall (with 2 windows + railings + 실외기실 louver)
+    addWall(0, totalH - ow / 2, 1100, totalH - ow / 2, ow, 'south');
+    addWall(1100, totalH - ow / 2, 2650, totalH - ow / 2, ow, 'south', 'railing');
+    addWall(2650, totalH - ow / 2, 3350, totalH - ow / 2, ow, 'south');
+    addWall(3350, totalH - ow / 2, 4900, totalH - ow / 2, ow, 'south', 'railing');
+    addWall(4900, totalH - ow / 2, 5500, totalH - ow / 2, ow, 'south');
+    addWall(5500, totalH - ow / 2, 6500, totalH - ow / 2, ow, 'south', 'railing');
+    addWall(6500, totalH - ow / 2, totalW, totalH - ow / 2, ow, 'south');
+
+    // --- INTERIOR WALLS ---
+    // 침실2 right side (신발장 recess)
+    addWall(dims.bed2W - 420, ow, dims.bed2W - 420, 1580, iw, 'interior');
+    addWall(dims.bed2W - 420, 1580, dims.bed2W + 60, 1580, iw, 'interior');
+    // 침실2 bottom wall (shared with 욕실)
+    addWall(ow, yBed2, xBed1 - 60, yBed2, iw, 'interior');
+    // AD/PD middle-left box wall
+    addWall(ow + 520, yBed2, ow + 520, yBath, iw, 'interior');
+    // 욕실 right wall (with doorway at bottom)
+    addWall(xBed1 - 60, yBed2, xBed1 - 60, yBath - 820, iw, 'interior');
+    // 욕실 bottom wall (shared with 침실1)
+    addWall(ow, yBath, xBed1 - 60, yBath, iw, 'interior');
+    // 침실1 ↔ 거실 partition wall (doorway at top yBath..yBath+1050, solid below)
+    addWall(xBed1, yBath + 1080, xBed1, yBalc, iw, 'interior');
+    // 현관창고 walls
+    addWall(dims.bed2W + 1580, ow, dims.bed2W + 1580, yNotch - 820, iw, 'interior');
+    addWall(dims.bed2W + 1580, yNotch, xNotch, yNotch, iw, 'interior');
+    // Balcony interior wall (with 2 large sliding glass doors)
+    addWall(ow, yBalc, 1100, yBalc, ow, 'south');
+    addWall(1100, yBalc, 2750, yBalc, ow, 'south', 'window'); // 침실1 발코니 창
+    addWall(2750, yBalc, 3380, yBalc, ow, 'south');
+    addWall(3380, yBalc, 5050, yBalc, ow, 'south', 'window'); // 거실 발코니 창
+    addWall(5050, yBalc, totalW - ow, yBalc, ow, 'south');
+    // 실외기실 partition wall
+    addWall(totalW - 1400, yBalc + 820, totalW - 1400, totalH - ow, iw, 'interior');
+
+    // --- BUILT-IN FIXTURES (3D Boxes) ---
+    const fixtures = [];
+    const addFix = (x, y, w, d, z0, h, color, label = '') => {
+      fixtures.push({ x, y, w, d, z0, h, color, label });
+    };
+
+    // 신발장 (recessed into 침실2 right side, opening to 현관)
+    addFix(dims.bed2W - 180, 860, 380, 1340, 0, Math.min(2150, fullH), '#f1f0ec');
+
+    // AD/PD solid blocks
+    addFix(xNotch + dims.topRightNotchW / 2, yNotch / 2, dims.topRightNotchW - 80, yNotch - 80, 0, Math.min(fullH, dims.ceilH), '#7b828a');
+    addFix(ow + 260, yBed2 + dims.bathH / 2, 460, dims.bathH - 120, 0, Math.min(fullH, dims.ceilH), '#7b828a');
+
+    // 냉장고장 알코브 (top frame + left/right side panels)
+    const fX = dims.bed2W + 1580;
+    addFix(fX + 40, yNotch + 380, 70, 740, 0, Math.min(2100, fullH), '#efede8');
+    addFix(fX + 1010, yNotch + 380, 70, 740, 0, Math.min(2100, fullH), '#efede8');
+    addFix(fX + 525, yNotch + 380, 1040, 740, Math.min(1880, fullH - 220), 220, '#f4f2ed');
+
+    // L-shaped Kitchen Counter (주방 싱크대)
+    const kRight = totalW - ow;
+    const kTop = yNotch + ow / 2;
+    // Top counter leg
+    addFix((fX + 1050 + kRight) / 2, kTop + 325, kRight - (fX + 1050), 650, 0, 850, '#f3f1ec');
+    // Right counter leg
+    addFix(kRight - 325, kTop + 650 + 1250, 650, 2500, 0, 850, '#f3f1ec');
+    // Sink basin (metallic)
+    addFix(kRight - 325, kTop + 1250, 440, 620, 850, 18, '#9ca3af');
+    // Induction / Cooktop (dark glass)
+    addFix(kRight - 325, kTop + 2350, 460, 560, 850, 20, '#2b3036');
+    // Upper kitchen cabinets (only if walls tall enough)
+    if (fullH >= 1600) {
+      addFix((fX + 1050 + kRight) / 2, kTop + 175, kRight - (fX + 1050), 350, 1500, 650, '#faf9f6');
+      addFix(kRight - 175, kTop + 350 + 1350, 350, 2700, 1500, 650, '#faf9f6');
+    }
+
+    // Bathroom fixtures (변기, 세면대, 거울장)
+    addFix(ow + 520 + 950, yBed2 + 280, 620, 460, 680, 160, '#f8fafc'); // 세면대
+    addFix(ow + 520 + 1700, yBed2 + 340, 380, 620, 0, 420, '#f1f5f9');  // 변기 하부
+    addFix(ow + 520 + 1700, yBed2 + 160, 360, 200, 420, 380, '#f8fafc'); // 변기 탱크
+    if (fullH >= 1500) {
+      addFix(ow + 520 + 1280, yBed2 + 140, 1150, 160, 1250, 650, '#cbd5e1'); // 거울장
+    }
+
+    // Door swings on floor (for visual clarity)
+    const doors = [
+      { x: 2950, y: ow, r: 900, a1: -Math.PI / 2, a2: -0.15 }, // 현관문 (outward)
+      { x: xBed1 - 60, y: yBed2, r: 780, a1: Math.PI, a2: Math.PI * 1.45 }, // 침실2 문
+      { x: xBed1 - 60, y: yBath, r: 720, a1: Math.PI, a2: Math.PI * 1.45 }, // 욕실 문
+      { x: xBed1, y: yBath, r: 850, a1: Math.PI * 0.55, a2: Math.PI }, // 침실1 문
+      { x: totalW - 1400, y: yBalc + 820, r: 750, a1: -Math.PI * 0.45, a2: 0 } // 실외기실 문
+    ];
+
+    // Collision bounding rects (solid obstacles: walls + built-in fixtures)
+    const solidRects = [];
+    for (const w of walls) {
+      const minX = Math.min(w.x1, w.x2) - w.thick / 2;
+      const maxX = Math.max(w.x1, w.x2) + w.thick / 2;
+      const minY = Math.min(w.y1, w.y2) - w.thick / 2;
+      const maxY = Math.max(w.y1, w.y2) + w.thick / 2;
+      solidRects.push({ minX, maxX, minY, maxY });
+    }
+    // Add kitchen counter & AD/PD & 신발장 as floor obstacles
+    for (const fx of fixtures) {
+      if (fx.z0 < 1000) {
+        solidRects.push({
+          minX: fx.x - fx.w / 2, maxX: fx.x + fx.w / 2,
+          minY: fx.y - fx.d / 2, maxY: fx.y + fx.d / 2
+        });
+      }
+    }
+
+    return { rooms, walls, fixtures, doors, solidRects };
+  }
+
+  // =========================================================
+  // 5. 3D PROJECTION & CAMERA MATH
+  // =========================================================
+  const canvas = document.getElementById('viewport');
+  const ctx = canvas.getContext('2d');
+  let viewW = 800, viewH = 600, dpr = 1;
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    viewW = Math.max(200, rect.width);
+    viewH = Math.max(200, rect.height);
+    dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(viewW * dpr);
+    canvas.height = Math.round(viewH * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    render();
+  }
+
+  function getCameraBasis() {
+    const az = cam.is2D ? 0 : cam.azimuth;
+    const el = cam.is2D ? Math.PI / 2 - 0.001 : cam.elevation;
+    // Automatically center vertical targetZ higher when viewing horizontally (0° -> 1050mm, 45° -> 450mm, 90° -> 0mm)
+    const autoTargetZ = cam.is2D ? 0 : Math.round(1050 * Math.cos(el) * Math.cos(el));
+    cam.targetZ = autoTargetZ;
+    // Camera offset direction (from target to camera)
+    const cx = Math.sin(az) * Math.cos(el);
+    const cy = Math.cos(az) * Math.cos(el);
+    const cz = Math.sin(el);
+    const dist = 16000;
+    const camPos = {
+      x: cam.targetX + cx * dist,
+      y: cam.targetY + cy * dist,
+      z: cam.targetZ + cz * dist
+    };
+    // Forward = target - camPos (normalized)
+    const fwd = { x: -cx, y: -cy, z: -cz };
+    // Right = horizontal screen-right axis
+    const rx = Math.cos(az), ry = -Math.sin(az), rz = 0;
+    // Up = screen-up axis in (X=East, Y=South, Z=Up) coordinates:
+    // At el=0° (horizontal) -> (0, 0, +1) so ceiling is UP and floor is DOWN
+    // At el=90° (top-down)  -> (0, -1, 0) so North (현관) is UP and South (발코니) is DOWN
+    const ux = -Math.sin(az) * Math.sin(el);
+    const uy = -Math.cos(az) * Math.sin(el);
+    const uz = Math.cos(el);
+
+    const baseScale = (viewW < viewH ? viewW / 8600 : Math.min(viewW, viewH) / 11000) * cam.zoom;
+    return { camPos, fwd, right: { x: rx, y: ry, z: rz }, up: { x: ux, y: uy, z: uz }, baseScale, dist };
+  }
+
+  // Subtle architectural perspective (weak perspective / near-isometric so proportions stay accurate!)
+  function project(x, y, z, basis) {
+    const dx = x - cam.targetX;
+    const dy = y - cam.targetY;
+    const dz = z - cam.targetZ;
+    const vx = dx * basis.right.x + dy * basis.right.y + dz * basis.right.z;
+    const vy = dx * basis.up.x + dy * basis.up.y + dz * basis.up.z;
+    const vz = dx * basis.fwd.x + dy * basis.fwd.y + dz * basis.fwd.z;
+    const persp = cam.is2D ? 1 : (18500 / (18500 + vz));
+    const sx = viewW / 2 + vx * basis.baseScale * persp;
+    const sy = viewH / 2 - vy * basis.baseScale * persp;
+    return { sx, sy, depth: vz };
+  }
+
+  // Raycast screen (mx, my) onto Z = 0 floor plane
+  function screenToFloor(mx, my) {
+    const basis = getCameraBasis();
+    if (cam.is2D) {
+      const vx = (mx - viewW / 2) / basis.baseScale;
+      const vy = -(my - viewH / 2) / basis.baseScale;
+      return {
+        x: cam.targetX + vx * basis.right.x + vy * basis.up.x,
+        y: cam.targetY + vx * basis.right.y + vy * basis.up.y
+      };
+    }
+    // When looking almost completely horizontally (< 6°), map horizontal screen delta cleanly onto camera-right axis
+    if (cam.elevation < 0.1) {
+      const vx = (mx - viewW / 2) / basis.baseScale;
+      return {
+        x: cam.targetX + vx * basis.right.x,
+        y: cam.targetY + vx * basis.right.y
+      };
+    }
+    // Iterative exact inverse of our weak-perspective projection on Z=0
+    let wx = cam.targetX, wy = cam.targetY;
+    for (let iter = 0; iter < 5; iter++) {
+      const p0 = project(wx, wy, 0, basis);
+      const ex = mx - p0.sx;
+      const ey = my - p0.sy;
+      if (Math.hypot(ex, ey) < 0.25) break;
+      const px = project(wx + 100, wy, 0, basis);
+      const py = project(wx, wy + 100, 0, basis);
+      const a = (px.sx - p0.sx) / 100, b = (py.sx - p0.sx) / 100;
+      const c = (px.sy - p0.sy) / 100, d = (py.sy - p0.sy) / 100;
+      const det = a * d - b * c;
+      if (Math.abs(det) < 1e-9) break;
+      wx += (d * ex - b * ey) / det;
+      wy += (-c * ex + a * ey) / det;
+    }
+    return { x: wx, y: wy };
+  }
+
+  // =========================================================
+  // 6. COLOR & SHADING HELPERS
+  // =========================================================
+  function isLightTheme() {
+    if (document.documentElement.classList.contains('light')) return true;
+    if (document.documentElement.classList.contains('dark')) return false;
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+    if (bg.startsWith('#')) {
+      const n = parseInt(bg.slice(1, 7), 16);
+      const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+      return (r * 0.299 + g * 0.587 + b * 0.114) > 140;
+    }
+    return true;
+  }
+
+  function hexToRgb(hex) {
+    const clean = hex.replace('#', '');
+    const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+    const n = parseInt(full, 16) || 0xcccccc;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function shadeColor(hex, factor) {
+    const [r, g, b] = hexToRgb(hex);
+    const clamp = v => Math.max(0, Math.min(255, Math.round(v * factor)));
+    return `rgb(${clamp(r)},${clamp(g)},${clamp(b)})`;
+  }
+
+  // =========================================================
+  // 7. FURNITURE 3D DETAIL GENERATOR & COLLISION
+  // =========================================================
+  function getFurnitureAABBRect(item) {
+    const rad = (item.rot || 0) * Math.PI / 180;
+    const c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
+    const hw = (item.w * c + item.d * s) / 2;
+    const hd = (item.w * s + item.d * c) / 2;
+    return { minX: item.x - hw, maxX: item.x + hw, minY: item.y - hd, maxY: item.y + hd, hw, hd };
+  }
+
+  function checkCollision(item, solidRects) {
+    const r = getFurnitureAABBRect(item);
+    const tol = 15;
+    for (const s of solidRects) {
+      if (r.minX < s.maxX - tol && r.maxX > s.minX + tol && r.minY < s.maxY - tol && r.maxY > s.minY + tol) {
+        return true;
+      }
+    }
+    for (const other of furniture) {
+      if (other.id === item.id) continue;
+      const o = getFurnitureAABBRect(other);
+      if (r.minX < o.maxX - tol && r.maxX > o.minX + tol && r.minY < o.maxY - tol && r.maxY > o.minY + tol) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Build sub-boxes for a furniture item (gives realistic 3D look!)
+  function getFurnitureSubBoxes(item) {
+    const { w, d, h, style, color } = item;
+    const boxes = [];
+    const add = (lx, ly, bw, bd, z0, bh, col) => boxes.push({ lx, ly, bw, bd, z0, bh, col });
+
+    if (style === 'bed') {
+      // Frame + Mattress + Headboard + 2 Pillows
+      add(0, 0, w, d, 0, Math.min(240, h * 0.45), shadeColor(color, 0.78));
+      add(0, 20, w - 40, d - 60, Math.min(240, h * 0.45), Math.max(180, h * 0.55), '#f6f4f0');
+      add(0, -d / 2 + 55, w, 110, 0, Math.max(920, h + 380), shadeColor(color, 0.72));
+      // Blanket
+      add(0, d * 0.16, w - 20, d * 0.62, h + 5, 35, color);
+      // Pillows
+      const pw = Math.min(540, w * 0.38);
+      if (w >= 1300) {
+        add(-w * 0.24, -d / 2 + 280, pw, 320, h + 5, 110, '#ffffff');
+        add(w * 0.24, -d / 2 + 280, pw, 320, h + 5, 110, '#ffffff');
+      } else {
+        add(0, -d / 2 + 280, pw, 320, h + 5, 110, '#ffffff');
+      }
+    } else if (style === 'sofa') {
+      const arm = Math.min(180, w * 0.12);
+      const back = Math.min(220, d * 0.26);
+      const seatH = Math.round(h * 0.5);
+      add(0, back / 2, w - arm * 2, d - back, 0, seatH, color);
+      add(0, -d / 2 + back / 2, w, back, 0, h, shadeColor(color, 0.9));
+      add(-w / 2 + arm / 2, 0, arm, d, 0, Math.round(h * 0.72), shadeColor(color, 0.92));
+      add(w / 2 - arm / 2, 0, arm, d, 0, Math.round(h * 0.72), shadeColor(color, 0.92));
+    } else if (style === 'table') {
+      const topT = Math.min(55, h * 0.12);
+      const leg = Math.min(60, Math.min(w, d) * 0.1);
+      add(0, 0, w, d, h - topT, topT, color);
+      const lx = w / 2 - leg / 2 - 20;
+      const ly = d / 2 - leg / 2 - 20;
+      const legCol = shadeColor(color, 0.7);
+      add(-lx, -ly, leg, leg, 0, h - topT, legCol);
+      add(lx, -ly, leg, leg, 0, h - topT, legCol);
+      add(-lx, ly, leg, leg, 0, h - topT, legCol);
+      add(lx, ly, leg, leg, 0, h - topT, legCol);
+    } else if (style === 'chair') {
+      const seatH = Math.round(h * 0.48);
+      add(0, 0, w * 0.85, d * 0.85, seatH - 50, 50, color);
+      add(0, -d * 0.36, w * 0.85, 70, seatH, h - seatH, shadeColor(color, 0.9));
+      add(0, 0, 80, 80, 0, seatH - 50, '#4b5563');
+      add(0, 0, w * 0.7, d * 0.7, 0, 35, '#374151');
+    } else if (style === 'wardrobe') {
+      add(0, 0, w, d, 0, h, color);
+      add(0, d / 2 + 6, w - 30, 12, 40, h - 80, shadeColor(color, 0.93));
+    } else if (style === 'appliance') {
+      add(0, 0, w, d, 0, h, color);
+      add(0, d / 2 + 5, w - 24, 10, 40, h - 80, shadeColor(color, 1.05));
+    } else {
+      add(0, 0, w, d, 0, h, color);
+    }
+    return boxes;
+  }
+
+  // =========================================================
+  // 8. 3D BOX RENDERER (WITH DEPTH SORTING & LIGHTING)
+  // =========================================================
+  // Light vector (normalized, from top-front-left)
+  const LIGHT = { x: -0.35, y: 0.45, z: 0.82 };
+
+  function pushBoxFaces(drawList, cx, cy, z0, w, d, h, rotRad, baseColor, strokeColor, alpha, basis, meta = null) {
+    if (h <= 1) return;
+    const cos = Math.cos(rotRad), sin = Math.sin(rotRad);
+    const hw = w / 2, hd = d / 2;
+    const z1 = z0 + h;
+
+    // 8 corners
+    const local = [
+      [-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]
+    ];
+    const ptsB = [], ptsT = [];
+    for (let i = 0; i < 4; i++) {
+      const wx = cx + local[i][0] * cos - local[i][1] * sin;
+      const wy = cy + local[i][0] * sin + local[i][1] * cos;
+      ptsB.push({ x: wx, y: wy, z: z0, p: project(wx, wy, z0, basis) });
+      ptsT.push({ x: wx, y: wy, z: z1, p: project(wx, wy, z1, basis) });
+    }
+
+    // Center depth for box-level sorting
+    const cProj = project(cx, cy, z0 + h * 0.5, basis);
+
+    // 5 visible-candidate faces (top + 4 sides)
+    const faces = [
+      { verts: [ptsT[0], ptsT[1], ptsT[2], ptsT[3]], nx: 0, ny: 0, nz: 1, isTop: true },
+      { verts: [ptsB[0], ptsB[1], ptsT[1], ptsT[0]], nx: sin, ny: -cos, nz: 0 },
+      { verts: [ptsB[1], ptsB[2], ptsT[2], ptsT[1]], nx: cos, ny: sin, nz: 0 },
+      { verts: [ptsB[2], ptsB[3], ptsT[3], ptsT[2]], nx: -sin, ny: cos, nz: 0 },
+      { verts: [ptsB[3], ptsB[0], ptsT[0], ptsT[3]], nx: -cos, ny: -sin, nz: 0 }
+    ];
+
+    const visibleFaces = [];
+    for (const f of faces) {
+      // Backface cull: dot(normal, camPos - faceCenter) > 0
+      const fcx = (f.verts[0].x + f.verts[2].x) / 2;
+      const fcy = (f.verts[0].y + f.verts[2].y) / 2;
+      const fcz = (f.verts[0].z + f.verts[2].z) / 2;
+      const toCamX = basis.camPos.x - fcx;
+      const toCamY = basis.camPos.y - fcy;
+      const toCamZ = basis.camPos.z - fcz;
+      if (f.nx * toCamX + f.ny * toCamY + f.nz * toCamZ <= 0) continue;
+
+      const ndl = Math.max(0, f.nx * LIGHT.x + f.ny * LIGHT.y + f.nz * LIGHT.z);
+      const shade = f.isTop ? 1.06 : (0.72 + ndl * 0.28);
+      const fill = baseColor.startsWith('#') ? shadeColor(baseColor, shade) : baseColor;
+      visibleFaces.push({
+        pts: f.verts.map(v => v.p),
+        fill,
+        stroke: strokeColor,
+        alpha,
+        isTop: !!f.isTop
+      });
+    }
+
+    drawList.push({
+      depth: cProj.depth - z0 * 0.002, // tiny Z bias so stacked parts draw cleanly
+      z0,
+      faces: visibleFaces,
+      meta
+    });
+  }
+
+  // =========================================================
+  // 9. MAIN RENDER LOOP (ORBIT/2D + FIRST-PERSON STANDING)
+  // =========================================================
+  function renderFirstPerson(arch, pal) {
+    const { totalW, totalH } = getTotals();
+    const light = isLightTheme();
+
+    // Sky / interior backdrop gradient
+    const grad = ctx.createLinearGradient(0, 0, 0, viewH);
+    grad.addColorStop(0, light ? '#e2e8f0' : '#1e293b');
+    grad.addColorStop(0.5, light ? '#f1f5f9' : '#334155');
+    grad.addColorStop(1, light ? '#cbd5e1' : '#0f172a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // First-person camera basis in (X=East, Y=South, Z=Up)
+    const cy = Math.cos(fp.yaw), sy = Math.sin(fp.yaw);
+    const cp = Math.cos(fp.pitch), sp = Math.sin(fp.pitch);
+    const fwd = { x: sy * cp, y: -cy * cp, z: sp };
+    const right = { x: cy, y: sy, z: 0 };
+    const up = { x: -sy * sp, y: cy * sp, z: cp };
+    const focal = Math.min(viewW, viewH) * 0.78;
+    const NEAR = 120;
+
+    const toCam = (x, y, z) => {
+      const dx = x - fp.x, dy = y - fp.y, dz = z - fp.z;
+      return {
+        vx: dx * right.x + dy * right.y + dz * right.z,
+        vy: dx * up.x + dy * up.y + dz * up.z,
+        vz: dx * fwd.x + dy * fwd.y + dz * fwd.z
+      };
+    };
+
+    // Clip 3D polygon in camera space against vz >= NEAR
+    function clipNear(pts) {
+      const out = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        const aIn = a.vz >= NEAR;
+        const bIn = b.vz >= NEAR;
+        if (aIn && bIn) {
+          out.push(b);
+        } else if (aIn && !bIn) {
+          const t = (NEAR - a.vz) / (b.vz - a.vz);
+          out.push({ vx: a.vx + (b.vx - a.vx) * t, vy: a.vy + (b.vy - a.vy) * t, vz: NEAR });
+        } else if (!aIn && bIn) {
+          const t = (NEAR - a.vz) / (b.vz - a.vz);
+          out.push({ vx: a.vx + (b.vx - a.vx) * t, vy: a.vy + (b.vy - a.vy) * t, vz: NEAR });
+          out.push(b);
+        }
+      }
+      return out;
+    }
+
+    const polys = [];
+    function pushQuadFP(worldPts, nx, ny, nz, baseColor, stroke, alpha, layerBias = 0) {
+      // Backface cull (skip if double-sided nx=ny=nz=0)
+      if (nx !== 0 || ny !== 0 || nz !== 0) {
+        const cx = (worldPts[0][0] + worldPts[2][0]) / 2;
+        const cy2 = (worldPts[0][1] + worldPts[2][1]) / 2;
+        const cz = (worldPts[0][2] + worldPts[2][2]) / 2;
+        if (nx * (fp.x - cx) + ny * (fp.y - cy2) + nz * (fp.z - cz) <= 0) return;
+      }
+      const camPts = worldPts.map(p => toCam(p[0], p[1], p[2]));
+      const clipped = clipNear(camPts);
+      if (clipped.length < 3) return;
+      let avgZ = 0;
+      const screenPts = clipped.map(p => {
+        avgZ += p.vz;
+        return { sx: viewW / 2 + (p.vx / p.vz) * focal, sy: viewH / 2 - (p.vy / p.vz) * focal };
+      });
+      avgZ /= clipped.length;
+
+      let fill = baseColor;
+      if (baseColor.startsWith('#') && (nx !== 0 || ny !== 0 || nz !== 0)) {
+        const ndl = Math.max(0, nx * LIGHT.x + ny * LIGHT.y + nz * LIGHT.z);
+        const shade = nz > 0.5 ? 1.04 : (nz < -0.5 ? 0.92 : (0.76 + ndl * 0.24));
+        fill = shadeColor(baseColor, shade);
+      }
+      polys.push({ depth: avgZ + layerBias, pts: screenPts, fill, stroke, alpha });
+    }
+
+    function pushBoxFP(cx, cy2, z0, w, d, h, rotRad, color, stroke, alpha) {
+      if (h <= 1) return;
+      const cos = Math.cos(rotRad), sin = Math.sin(rotRad);
+      const hw = w / 2, hd = d / 2, z1 = z0 + h;
+      const loc = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+      const b = loc.map(([lx, ly]) => [cx + lx * cos - ly * sin, cy2 + lx * sin + ly * cos, z0]);
+      const t = loc.map(([lx, ly]) => [cx + lx * cos - ly * sin, cy2 + lx * sin + ly * cos, z1]);
+      // Top & Bottom
+      pushQuadFP([t[0], t[1], t[2], t[3]], 0, 0, 1, color, stroke, alpha);
+      pushQuadFP([b[3], b[2], b[1], b[0]], 0, 0, -1, color, stroke, alpha);
+      // 4 Sides
+      pushQuadFP([b[0], b[1], t[1], t[0]], sin, -cos, 0, color, stroke, alpha);
+      pushQuadFP([b[1], b[2], t[2], t[1]], cos, sin, 0, color, stroke, alpha);
+      pushQuadFP([b[2], b[3], t[3], t[2]], -sin, cos, 0, color, stroke, alpha);
+      pushQuadFP([b[3], b[0], t[0], t[3]], -cos, -sin, 0, color, stroke, alpha);
+    }
+
+    // 1. Subdivided Floor & Ceiling Tiles (always behind walls/furniture via layerBias)
+    for (const r of arch.rooms) {
+      const fCol = pal[r.type] || pal.wood;
+      const sxCount = Math.max(1, Math.ceil(r.w / 900));
+      const syCount = Math.max(1, Math.ceil(r.h / 900));
+      const tw = r.w / sxCount, th = r.h / syCount;
+      for (let ix = 0; ix < sxCount; ix++) {
+        for (let iy = 0; iy < syCount; iy++) {
+          const x0 = r.x + ix * tw, y0 = r.y + iy * th;
+          pushQuadFP(
+            [[x0, y0, 0], [x0 + tw, y0, 0], [x0 + tw, y0 + th, 0], [x0, y0 + th, 0]],
+            0, 0, 1, fCol, 'rgba(0,0,0,0.05)', 1, 20000
+          );
+          if (r.type !== 'void') {
+            pushQuadFP(
+              [[x0, y0 + th, dims.ceilH], [x0 + tw, y0 + th, dims.ceilH], [x0 + tw, y0, dims.ceilH], [x0, y0, dims.ceilH]],
+              0, 0, -1, '#f5f4f0', 'rgba(0,0,0,0.04)', 1, 20000
+            );
+          }
+        }
+      }
+    }
+
+    // 2. Walls (subdivided into ~450mm segments for crisp perspective depth sorting)
+    for (const w of arch.walls) {
+      const dx = w.x2 - w.x1, dy = w.y2 - w.y1;
+      const len = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+      const segs = Math.max(1, Math.ceil(len / 450));
+      const segLen = len / segs;
+      for (let i = 0; i < segs; i++) {
+        const t = (i + 0.5) / segs;
+        const cx = w.x1 + dx * t, cy2 = w.y1 + dy * t;
+        if (w.kind === 'window') {
+          pushBoxFP(cx, cy2, 0, segLen + 2, w.thick, 320, angle, pal.wall, pal.wallStroke, 1);
+          pushBoxFP(cx, cy2, 320, segLen + 2, 40, dims.ceilH - 520, angle, pal.window, 'rgba(59,130,246,0.4)', 0.25);
+          pushBoxFP(cx, cy2, dims.ceilH - 200, segLen + 2, w.thick, 200, angle, pal.wall, pal.wallStroke, 1);
+        } else if (w.kind === 'railing') {
+          pushBoxFP(cx, cy2, 0, segLen + 2, w.thick, 350, angle, pal.wall, pal.wallStroke, 1);
+          pushBoxFP(cx, cy2, 350, segLen + 2, 40, 800, angle, pal.railing, pal.wallStroke, 0.45);
+        } else if (w.kind === 'door_entry') {
+          pushBoxFP(cx, cy2, 0, segLen + 2, 70, 2100, angle, '#d6d3ce', pal.wallStroke, 1);
+        } else {
+          pushBoxFP(cx, cy2, 0, segLen + 2, w.thick, dims.ceilH, angle, pal.wall, 'rgba(30,41,59,0.14)', 1);
+        }
+      }
+    }
+
+    // 3. Built-in Fixtures
+    for (const fx of arch.fixtures) {
+      pushBoxFP(fx.x, fx.y, fx.z0, fx.w, fx.d, fx.h, 0, fx.color, 'rgba(30,41,59,0.22)', 1);
+    }
+
+    // 4. User Furniture
+    for (const item of furniture) {
+      const isSel = item.id === selectedId;
+      const rad = (item.rot || 0) * Math.PI / 180;
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      const stroke = isSel ? pal.select : 'rgba(15,23,42,0.35)';
+      for (const sb of getFurnitureSubBoxes(item)) {
+        const wx = item.x + sb.lx * cos - sb.ly * sin;
+        const wy = item.y + sb.lx * sin + sb.ly * cos;
+        pushBoxFP(wx, wy, sb.z0, sb.bw, sb.bd, sb.bh, rad, sb.col, stroke, 1);
+      }
+    }
+
+    // Sort back-to-front
+    polys.sort((a, b) => b.depth - a.depth);
+    for (const p of polys) {
+      ctx.beginPath();
+      ctx.moveTo(p.pts[0].sx, p.pts[0].sy);
+      for (let i = 1; i < p.pts.length; i++) ctx.lineTo(p.pts[i].sx, p.pts[i].sy);
+      ctx.closePath();
+      ctx.globalAlpha = p.alpha;
+      ctx.fillStyle = p.fill;
+      ctx.fill();
+      if (p.stroke) {
+        ctx.strokeStyle = p.stroke;
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Floating furniture labels in FP view
+    for (const item of furniture) {
+      const c = toCam(item.x, item.y, item.h + 120);
+      if (c.vz < 300 || c.vz > 7500) continue;
+      const sx = viewW / 2 + (c.vx / c.vz) * focal;
+      const sy = viewH / 2 - (c.vy / c.vz) * focal;
+      if (sx < 0 || sx > viewW || sy < 0 || sy > viewH) continue;
+      ctx.font = '600 12px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(item.name).width + 10;
+      ctx.fillStyle = light ? 'rgba(255,255,255,0.85)' : 'rgba(15,23,42,0.85)';
+      ctx.beginPath();
+      ctx.roundRect(sx - tw / 2, sy - 10, tw, 20, 4);
+      ctx.fill();
+      ctx.fillStyle = light ? '#111827' : '#f1f5f9';
+      ctx.fillText(item.name, sx, sy);
+    }
+
+    renderMiniMap(arch, totalW, totalH);
+  }
+
+  function renderMiniMap(arch, totalW, totalH) {
+    const mm = document.getElementById('miniMap');
+    if (!mm) return;
+    const mctx = mm.getContext('2d');
+    const mw = mm.width, mh = mm.height;
+    mctx.clearRect(0, 0, mw, mh);
+    const pad = 6;
+    const scale = Math.min((mw - pad * 2) / totalW, (mh - pad * 2) / totalH);
+    const ox = (mw - totalW * scale) / 2;
+    const oy = (mh - totalH * scale) / 2;
+
+    // Rooms
+    for (const r of arch.rooms) {
+      mctx.fillStyle = r.type === 'void' ? '#64748b' : (r.type === 'wood' ? '#e5dccb' : '#cbd5e1');
+      mctx.fillRect(ox + r.x * scale, oy + r.y * scale, r.w * scale, r.h * scale);
+    }
+    // Furniture dots
+    for (const item of furniture) {
+      const r = getFurnitureAABBRect(item);
+      mctx.fillStyle = item.color;
+      mctx.fillRect(ox + r.minX * scale, oy + r.minY * scale, (r.maxX - r.minX) * scale, (r.maxY - r.minY) * scale);
+    }
+    // Walls
+    mctx.strokeStyle = '#1e293b';
+    mctx.lineWidth = 1.6;
+    for (const w of arch.walls) {
+      mctx.beginPath();
+      mctx.moveTo(ox + w.x1 * scale, oy + w.y1 * scale);
+      mctx.lineTo(ox + w.x2 * scale, oy + w.y2 * scale);
+      mctx.stroke();
+    }
+    // Person position + view cone
+    const px = ox + fp.x * scale;
+    const py = oy + fp.y * scale;
+    const lookAngle = Math.atan2(-Math.cos(fp.yaw), Math.sin(fp.yaw));
+    mctx.fillStyle = 'rgba(37, 99, 235, 0.28)';
+    mctx.beginPath();
+    mctx.moveTo(px, py);
+    mctx.arc(px, py, 24, lookAngle - 0.55, lookAngle + 0.55);
+    mctx.closePath();
+    mctx.fill();
+
+    mctx.fillStyle = '#2563eb';
+    mctx.beginPath();
+    mctx.arc(px, py, 4.5, 0, Math.PI * 2);
+    mctx.fill();
+    mctx.strokeStyle = '#ffffff';
+    mctx.lineWidth = 1.5;
+    mctx.stroke();
+  }
+
+  function render() {
+    const light = isLightTheme();
+    const basis = getCameraBasis();
+    const arch = buildArchitecture();
+    const { totalW, livingZoneH, totalH } = getTotals();
+
+    // Clear background
+    ctx.clearRect(0, 0, viewW, viewH);
+
+    // Palette
+    const pal = light ? {
+      wood: '#e8e1d3',
+      tile_light: '#dedad2',
+      tile_bath: '#c2c8cf',
+      tile_dark: '#888e96',
+      void: '#5c636b',
+      grid: 'rgba(100, 90, 75, 0.14)',
+      wall: '#f2f0eb',
+      wallTop: '#24292f',
+      wallStroke: 'rgba(30, 35, 42, 0.28)',
+      window: '#93c5fd',
+      railing: '#64748b',
+      label: '#374151',
+      dimLine: '#475569',
+      dimText: '#0f172a',
+      shadow: 'rgba(15, 23, 42, 0.14)',
+      doorArc: 'rgba(100, 116, 139, 0.45)',
+      select: '#2563eb',
+      error: '#dc2626'
+    } : {
+      wood: '#d9d1c3',
+      tile_light: '#cfc9be',
+      tile_bath: '#aeb6bf',
+      tile_dark: '#747b84',
+      void: '#484f57',
+      grid: 'rgba(50, 45, 38, 0.18)',
+      wall: '#e6e4df',
+      wallTop: '#161b22',
+      wallStroke: 'rgba(15, 20, 26, 0.35)',
+      window: '#7dd3fc',
+      railing: '#94a3b8',
+      label: '#1f2937',
+      dimLine: '#94a3b8',
+      dimText: '#e2e8f0',
+      shadow: 'rgba(0, 0, 0, 0.26)',
+      doorArc: 'rgba(71, 85, 105, 0.55)',
+      select: '#3b82f6',
+      error: '#ef4444'
+    };
+
+    if (cam.isFP) {
+      renderFirstPerson(arch, pal);
+      return;
+    }
+
+    // --- LAYER 0: BASE SLAB & ROOM FLOORS ---
+    // Subtle outer slab drop shadow
+    const drawQuadFloor = (x, y, w, h, z, fill, stroke = null) => {
+      const p1 = project(x, y, z, basis);
+      const p2 = project(x + w, y, z, basis);
+      const p3 = project(x + w, y + h, z, basis);
+      const p4 = project(x, y + h, z, basis);
+      ctx.beginPath();
+      ctx.moveTo(p1.sx, p1.sy);
+      ctx.lineTo(p2.sx, p2.sy);
+      ctx.lineTo(p3.sx, p3.sy);
+      ctx.lineTo(p4.sx, p4.sy);
+      ctx.closePath();
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
+    };
+
+    // Base slab
+    drawQuadFloor(0, 0, totalW - dims.topRightNotchW, dims.topRightNotchH, -12, pal.wallTop);
+    drawQuadFloor(0, dims.topRightNotchH, totalW, totalH - dims.topRightNotchH, -12, pal.wallTop);
+
+    // Room floors
+    for (const r of arch.rooms) {
+      drawQuadFloor(r.x, r.y, r.w, r.h, 0, pal[r.type] || pal.wood);
+    }
+
+    // 500mm Floor Grid
+    ctx.strokeStyle = pal.grid;
+    ctx.lineWidth = 0.75;
+    ctx.beginPath();
+    for (let gx = 500; gx < totalW; gx += 500) {
+      const yStart = gx > totalW - dims.topRightNotchW ? dims.topRightNotchH : 0;
+      const a = project(gx, yStart, 1, basis);
+      const b = project(gx, totalH, 1, basis);
+      ctx.moveTo(a.sx, a.sy);
+      ctx.lineTo(b.sx, b.sy);
+    }
+    for (let gy = 500; gy < totalH; gy += 500) {
+      const xEnd = gy < dims.topRightNotchH ? totalW - dims.topRightNotchW : totalW;
+      const a = project(0, gy, 1, basis);
+      const b = project(xEnd, gy, 1, basis);
+      ctx.moveTo(a.sx, a.sy);
+      ctx.lineTo(b.sx, b.sy);
+    }
+    ctx.stroke();
+
+    // Door swing arcs on floor
+    ctx.strokeStyle = pal.doorArc;
+    ctx.lineWidth = 1.1;
+    for (const d of arch.doors) {
+      ctx.beginPath();
+      const steps = 12;
+      for (let i = 0; i <= steps; i++) {
+        const a = d.a1 + (d.a2 - d.a1) * (i / steps);
+        const p = project(d.x + Math.cos(a) * d.r, d.y + Math.sin(a) * d.r, 2, basis);
+        if (i === 0) ctx.moveTo(p.sx, p.sy);
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+      // Door leaf line
+      const p0 = project(d.x, d.y, 2, basis);
+      const pLeaf = project(d.x + Math.cos(d.a2) * d.r, d.y + Math.sin(d.a2) * d.r, 2, basis);
+      ctx.beginPath();
+      ctx.moveTo(p0.sx, p0.sy);
+      ctx.lineTo(pLeaf.sx, pLeaf.sy);
+      ctx.stroke();
+    }
+
+    // Room name labels on floor
+    ctx.font = '600 12px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = pal.label;
+    for (const r of arch.rooms) {
+      if (r.type === 'void') continue;
+      const p = project(r.x + r.w / 2, r.y + r.h / 2, 3, basis);
+      ctx.fillText(r.label, p.sx, p.sy);
+    }
+
+    // Furniture floor contact shadows
+    for (const item of furniture) {
+      const rad = (item.rot || 0) * Math.PI / 180;
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      const hw = item.w / 2 + 25, hd = item.d / 2 + 25;
+      const corners = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([lx, ly]) =>
+        project(item.x + lx * cos - ly * sin + 35, item.y + lx * sin + ly * cos + 35, 2, basis)
+      );
+      ctx.beginPath();
+      ctx.moveTo(corners[0].sx, corners[0].sy);
+      for (let i = 1; i < 4; i++) ctx.lineTo(corners[i].sx, corners[i].sy);
+      ctx.closePath();
+      ctx.fillStyle = pal.shadow;
+      ctx.fill();
+    }
+
+    // --- LAYER 1: COLLECT & DEPTH-SORT ALL 3D BOXES ---
+    const drawList = [];
+
+    // 1A. Subdivided Wall Segments (subdividing to ~550mm ensures accurate depth sorting against furniture!)
+    for (const w of arch.walls) {
+      const dx = w.x2 - w.x1, dy = w.y2 - w.y1;
+      const len = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+      const segs = Math.max(1, Math.ceil(len / 550));
+      const segLen = len / segs;
+
+      for (let i = 0; i < segs; i++) {
+        const t = (i + 0.5) / segs;
+        const cx = w.x1 + dx * t;
+        const cy = w.y1 + dy * t;
+
+        if (w.kind === 'window') {
+          // Low sill + glass pane
+          const sillH = Math.min(280, w.h);
+          pushBoxFaces(drawList, cx, cy, 0, segLen + 2, w.thick, sillH, angle, pal.wall, pal.wallStroke, 1, basis);
+          if (w.h > 400) {
+            pushBoxFaces(drawList, cx, cy, sillH, segLen + 2, 45, w.h - sillH - 120, angle, pal.window, 'rgba(59,130,246,0.45)', 0.35, basis);
+          }
+        } else if (w.kind === 'railing') {
+          const sillH = Math.min(350, w.h);
+          pushBoxFaces(drawList, cx, cy, 0, segLen + 2, w.thick, sillH, angle, pal.wall, pal.wallStroke, 1, basis);
+          if (w.h > 450) {
+            pushBoxFaces(drawList, cx, cy, sillH, segLen + 2, 40, Math.min(750, w.h - sillH), angle, pal.railing, pal.wallStroke, 0.45, basis);
+          }
+        } else if (w.kind === 'door_entry') {
+          pushBoxFaces(drawList, cx, cy, 0, segLen + 2, 70, Math.min(2100, w.h), angle, '#d6d3ce', pal.wallStroke, 1, basis);
+        } else {
+          // Solid architectural wall (with dark top cap just like the 2D/3D plans!)
+          pushBoxFaces(drawList, cx, cy, 0, segLen + 2, w.thick, w.h, angle, pal.wall, pal.wallStroke, 1, basis, { isWall: true, wallTop: pal.wallTop });
+        }
+      }
+    }
+
+    // 1B. Built-in Fixtures
+    for (const fx of arch.fixtures) {
+      pushBoxFaces(drawList, fx.x, fx.y, fx.z0, fx.w, fx.d, fx.h, 0, fx.color, 'rgba(30,41,59,0.22)', 1, basis);
+    }
+
+    // 1C. User Furniture
+    for (const item of furniture) {
+      const isSel = item.id === selectedId;
+      const isCol = checkCollision(item, arch.solidRects);
+      const rad = (item.rot || 0) * Math.PI / 180;
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      const stroke = isCol ? pal.error : (isSel ? pal.select : 'rgba(15,23,42,0.35)');
+      const subs = getFurnitureSubBoxes(item);
+
+      for (const sb of subs) {
+        const wx = item.x + sb.lx * cos - sb.ly * sin;
+        const wy = item.y + sb.lx * sin + sb.ly * cos;
+        pushBoxFaces(drawList, wx, wy, sb.z0, sb.bw, sb.bd, sb.bh, rad, sb.col, stroke, 1, basis, {
+          furnitureId: item.id,
+          isSel,
+          isCol
+        });
+      }
+    }
+
+    // Sort back-to-front (largest depth first, since fwd points away from camera -> larger vz = farther)
+    drawList.sort((a, b) => b.depth - a.depth);
+
+    // Draw all sorted boxes
+    for (const entry of drawList) {
+      for (const f of entry.faces) {
+        ctx.beginPath();
+        ctx.moveTo(f.pts[0].sx, f.pts[0].sy);
+        ctx.lineTo(f.pts[1].sx, f.pts[1].sy);
+        ctx.lineTo(f.pts[2].sx, f.pts[2].sy);
+        ctx.lineTo(f.pts[3].sx, f.pts[3].sy);
+        ctx.closePath();
+
+        ctx.globalAlpha = f.alpha;
+        if (entry.meta && entry.meta.isWall && f.isTop) {
+          ctx.fillStyle = entry.meta.wallTop;
+        } else {
+          ctx.fillStyle = f.fill;
+        }
+        ctx.fill();
+
+        if (f.stroke) {
+          ctx.strokeStyle = f.stroke;
+          ctx.lineWidth = (entry.meta && (entry.meta.isSel || entry.meta.isCol)) ? 1.8 : 0.7;
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // --- LAYER 2: SELECTED FURNITURE OVERLAY, CLEARANCE LINES & LABELS ---
+    for (const item of furniture) {
+      const isSel = item.id === selectedId;
+      const pTop = project(item.x, item.y, item.h + 80, basis);
+      ctx.font = isSel ? '700 12px system-ui, sans-serif' : '500 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const txt = isSel ? `${item.name} (${item.w}×${item.d})` : item.name;
+      const tw = ctx.measureText(txt).width + 10;
+      ctx.fillStyle = isSel ? pal.select : (light ? 'rgba(255,255,255,0.82)' : 'rgba(15,23,42,0.82)');
+      ctx.beginPath();
+      ctx.roundRect(pTop.sx - tw / 2, pTop.sy - 10, tw, 20, 4);
+      ctx.fill();
+      ctx.fillStyle = isSel ? '#ffffff' : (light ? '#111827' : '#f1f5f9');
+      ctx.fillText(txt, pTop.sx, pTop.sy);
+
+      if (isSel) {
+        drawClearanceGuides(item, arch.solidRects, basis, pal);
+      }
+    }
+
+    // --- LAYER 3: OUTER FLOOR PLAN DIMENSIONS ---
+    if (showDims) {
+      drawOuterDimensions(basis, pal, totalW, livingZoneH, totalH);
+    }
+  }
+
+  // Draw dashed clearance measurement lines from selected furniture to nearest walls
+  function drawClearanceGuides(item, solidRects, basis, pal) {
+    const r = getFurnitureAABBRect(item);
+    const { totalW, totalH } = getTotals();
+
+    // Raycast in 4 cardinal directions (left, right, up, down)
+    let leftDist = r.minX;
+    let rightDist = totalW - r.maxX;
+    let upDist = r.minY;
+    let downDist = totalH - r.maxY;
+
+    for (const s of solidRects) {
+      // Horizontal overlap with item Y span
+      if (s.maxY > r.minY + 20 && s.minY < r.maxY - 20) {
+        if (s.maxX <= r.minX + 5) leftDist = Math.min(leftDist, r.minX - s.maxX);
+        if (s.minX >= r.maxX - 5) rightDist = Math.min(rightDist, s.minX - r.maxX);
+      }
+      // Vertical overlap with item X span
+      if (s.maxX > r.minX + 20 && s.minX < r.maxX - 20) {
+        if (s.maxY <= r.minY + 5) upDist = Math.min(upDist, r.minY - s.maxY);
+        if (s.minY >= r.maxY - 5) downDist = Math.min(downDist, s.minY - r.maxY);
+      }
+    }
+
+    const drawGuide = (x1, y1, x2, y2, distMm) => {
+      if (distMm < 20 || distMm > 4500) return;
+      const p1 = project(x1, y1, 20, basis);
+      const p2 = project(x2, y2, 20, basis);
+      ctx.save();
+      ctx.strokeStyle = pal.select;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(p1.sx, p1.sy);
+      ctx.lineTo(p2.sx, p2.sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const mx = (p1.sx + p2.sx) / 2;
+      const my = (p1.sy + p2.sy) / 2;
+      const label = `${Math.round(distMm)}mm`;
+      ctx.font = '600 11px ui-monospace, monospace';
+      const tw = ctx.measureText(label).width + 8;
+      ctx.fillStyle = pal.select;
+      ctx.beginPath();
+      ctx.roundRect(mx - tw / 2, my - 9, tw, 18, 3);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, mx, my);
+      ctx.restore();
+    };
+
+    drawGuide(r.minX, item.y, r.minX - leftDist, item.y, leftDist);
+    drawGuide(r.maxX, item.y, r.maxX + rightDist, item.y, rightDist);
+    drawGuide(item.x, r.minY, item.x, r.minY - upDist, upDist);
+    drawGuide(item.x, r.maxY, item.x, r.maxY + downDist, downDist);
+
+    // Update sidebar clearance readout
+    const infoEl = document.getElementById('clearanceInfo');
+    if (infoEl) {
+      infoEl.innerHTML = `벽면 이격 거리 · 좌 ${Math.max(0, Math.round(leftDist))} / 우 ${Math.max(0, Math.round(rightDist))} / 상 ${Math.max(0, Math.round(upDist))} / 하 ${Math.max(0, Math.round(downDist))} mm`;
+    }
+  }
+
+  function drawOuterDimensions(basis, pal, totalW, livingZoneH, totalH) {
+    const drawDim = (x1, y1, x2, y2, ox, oy, text) => {
+      const a = project(x1 + ox, y1 + oy, 5, basis);
+      const b = project(x2 + ox, y2 + oy, 5, basis);
+      ctx.save();
+      ctx.strokeStyle = pal.dimLine;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(a.sx, a.sy);
+      ctx.lineTo(b.sx, b.sy);
+      ctx.stroke();
+
+      // End ticks
+      const mx = (a.sx + b.sx) / 2;
+      const my = (a.sy + b.sy) / 2;
+      ctx.font = '600 11px ui-monospace, monospace';
+      ctx.fillStyle = pal.dimText;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, mx, my - 8);
+      ctx.restore();
+    };
+
+    // Bottom widths
+    drawDim(0, totalH, dims.bed1W, totalH, 0, 480, `${dims.bed1W}`);
+    drawDim(dims.bed1W, totalH, totalW, totalH, 0, 480, `${dims.livingW}`);
+    // Top widths
+    drawDim(0, 0, dims.bed2W, 0, 0, -450, `${dims.bed2W}`);
+    drawDim(dims.bed2W, 0, totalW - dims.topRightNotchW, 0, 0, -450, `${dims.entryW}`);
+    // Left heights
+    drawDim(0, 0, 0, dims.bed2H, -520, 0, `${dims.bed2H}`);
+    drawDim(0, dims.bed2H, 0, dims.bed2H + dims.bathH, -520, 0, `${dims.bathH}`);
+    drawDim(0, dims.bed2H + dims.bathH, 0, livingZoneH, -520, 0, `${dims.bed1H}`);
+    drawDim(0, livingZoneH, 0, totalH, -520, 0, `${dims.balcH}`);
+    // Right heights
+    drawDim(totalW, dims.topRightNotchH, totalW, livingZoneH, 520, 0, `${livingZoneH - dims.topRightNotchH}`);
+  }
+
+  // =========================================================
+  // 10. POINTER INTERACTION (PICK, DRAG FURNITURE, ORBIT, PAN)
+  // =========================================================
+  let dragMode = null; // 'furniture' | 'orbit' | 'pan'
+  let dragStart = { mx: 0, my: 0, az: 0, el: 0, tx: 0, ty: 0, fx: 0, fy: 0, offsetX: 0, offsetY: 0 };
+
+  function hitTestFurniture(mx, my, isTouch = false) {
+    const floorPt = screenToFloor(mx, my);
+    const pad = isTouch ? 130 : 40;
+    // Check in reverse order (top-most drawn)
+    for (let i = furniture.length - 1; i >= 0; i--) {
+      const f = furniture[i];
+      const rad = -(f.rot || 0) * Math.PI / 180;
+      const dx = floorPt.x - f.x;
+      const dy = floorPt.y - f.y;
+      const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+      const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+      if (Math.abs(lx) <= f.w / 2 + pad && Math.abs(ly) <= f.d / 2 + pad) {
+        return f;
+      }
+    }
+    return null;
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    if (cam.isFP) {
+      dragMode = 'fp_look';
+      dragStart = { mx, my, yaw: fp.yaw, pitch: fp.pitch };
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
+
+    if (e.button === 2 || e.shiftKey) {
+      dragMode = 'pan';
+      dragStart = { mx, my, tx: cam.targetX, ty: cam.targetY };
+      return;
+    }
+
+    const hit = hitTestFurniture(mx, my, e.pointerType === 'touch');
+    if (hit) {
+      selectItem(hit.id);
+      const fp = screenToFloor(mx, my);
+      dragMode = 'furniture';
+      dragStart = { mx, my, offsetX: hit.x - fp.x, offsetY: hit.y - fp.y };
+      canvas.style.cursor = 'grabbing';
+    } else {
+      if (selectedId !== null) selectItem(null);
+      dragMode = cam.is2D ? 'pan' : 'orbit';
+      dragStart = { mx, my, az: cam.azimuth, el: cam.elevation, tx: cam.targetX, ty: cam.targetY };
+      canvas.style.cursor = 'move';
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    if (!dragMode) {
+      if (cam.isFP) { canvas.style.cursor = 'grab'; return; }
+      const hit = hitTestFurniture(mx, my, e.pointerType === 'touch');
+      canvas.style.cursor = hit ? 'grab' : 'default';
+      return;
+    }
+
+    if (dragMode === 'fp_look') {
+      const dx = mx - dragStart.mx;
+      const dy = my - dragStart.my;
+      fp.yaw = dragStart.yaw - dx * 0.006;
+      fp.pitch = Math.max(-0.75, Math.min(0.6, dragStart.pitch - dy * 0.005));
+      render();
+      return;
+    }
+
+    if (dragMode === 'orbit') {
+      const dx = mx - dragStart.mx;
+      const dy = my - dragStart.my;
+      cam.azimuth = dragStart.az - dx * 0.0075;
+      // Allow tilting all the way down to 0° (completely horizontal / eye-level!)
+      cam.elevation = Math.max(0.0, Math.min(1.55, dragStart.el + dy * 0.007));
+      syncCameraSliders();
+      render();
+    } else if (dragMode === 'pan') {
+      const basis = getCameraBasis();
+      const dx = (mx - dragStart.mx) / basis.baseScale;
+      const dy = (my - dragStart.my) / basis.baseScale;
+      cam.targetX = dragStart.tx - dx * basis.right.x + dy * basis.up.x;
+      cam.targetY = dragStart.ty - dx * basis.right.y + dy * basis.up.y;
+      render();
+    } else if (dragMode === 'furniture' && selectedId) {
+      const item = furniture.find(f => f.id === selectedId);
+      if (!item) return;
+      const fp = screenToFloor(mx, my);
+      let nx = fp.x + dragStart.offsetX;
+      let ny = fp.y + dragStart.offsetY;
+
+      if (snapEnabled) {
+        nx = Math.round(nx / 50) * 50;
+        ny = Math.round(ny / 50) * 50;
+        // Soft magnetic snap to nearby walls (within 90mm)
+        const arch = buildArchitecture();
+        const r = getFurnitureAABBRect({ ...item, x: nx, y: ny });
+        const snapTol = 90;
+        for (const s of arch.solidRects) {
+          if (s.maxY > r.minY && s.minY < r.maxY) {
+            if (Math.abs(r.minX - s.maxX) < snapTol) nx = s.maxX + r.hw;
+            if (Math.abs(r.maxX - s.minX) < snapTol) nx = s.minX - r.hw;
+          }
+          if (s.maxX > r.minX && s.minX < r.maxX) {
+            if (Math.abs(r.minY - s.maxY) < snapTol) ny = s.maxY + r.hd;
+            if (Math.abs(r.maxY - s.minY) < snapTol) ny = s.minY - r.hd;
+          }
+        }
+      }
+
+      const { totalW, totalH } = getTotals();
+      item.x = Math.max(100, Math.min(totalW - 100, Math.round(nx)));
+      item.y = Math.max(100, Math.min(totalH - 100, Math.round(ny)));
+      syncInspector();
+      render();
+    }
+  });
+
+  canvas.addEventListener('pointerup', () => {
+    if (dragMode === 'furniture') saveState();
+    dragMode = null;
+    canvas.style.cursor = 'default';
+  });
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 0.91;
+    cam.zoom = Math.max(0.45, Math.min(3.5, cam.zoom * factor));
+    render();
+  }, { passive: false });
+
+  // Mobile two-finger pinch-to-zoom support
+  let activePointers = new Map();
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1;
+  canvas.addEventListener('pointerdown', (e) => {
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 2) {
+      dragMode = null;
+      const pts = [...activePointers.values()];
+      pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pinchStartZoom = cam.zoom;
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePointers.size === 2 && !cam.isFP) {
+      const pts = [...activePointers.values()];
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (pinchStartDist > 10) {
+        cam.zoom = Math.max(0.45, Math.min(3.5, pinchStartZoom * (dist / pinchStartDist)));
+        render();
+      }
+    }
+  });
+  const clearPointer = (e) => { activePointers.delete(e.pointerId); };
+  canvas.addEventListener('pointerup', clearPointer);
+  canvas.addEventListener('pointercancel', clearPointer);
+
+  // First-person walking helper
+  function walkFP(fwdStep, rightStep) {
+    const { totalW, totalH } = getTotals();
+    const cy = Math.cos(fp.yaw), sy = Math.sin(fp.yaw);
+    fp.x = Math.max(250, Math.min(totalW - 250, fp.x + sy * fwdStep + cy * rightStep));
+    fp.y = Math.max(250, Math.min(totalH - 250, fp.y - cy * fwdStep + sy * rightStep));
+    render();
+  }
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+
+    if (cam.isFP) {
+      const step = 280;
+      if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') { e.preventDefault(); walkFP(step, 0); return; }
+      if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') { e.preventDefault(); walkFP(-step, 0); return; }
+      if (e.key === 'a' || e.key === 'A' || e.key === 'ArrowLeft') { e.preventDefault(); walkFP(0, -step); return; }
+      if (e.key === 'd' || e.key === 'D' || e.key === 'ArrowRight') { e.preventDefault(); walkFP(0, step); return; }
+      return;
+    }
+
+    if (!selectedId) return;
+    const item = furniture.find(f => f.id === selectedId);
+    if (!item) return;
+
+    const step = e.shiftKey ? 50 : 10;
+    if (e.key === 'r' || e.key === 'R') {
+      item.rot = ((item.rot || 0) + 90) % 360;
+      syncInspector(); saveState(); render();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      deleteItem(selectedId);
+    } else if (e.key === 'd' || e.key === 'D') {
+      duplicateItem(selectedId);
+    } else if (e.key === 'ArrowLeft') { e.preventDefault(); item.x -= step; syncInspector(); saveState(); render(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); item.x += step; syncInspector(); saveState(); render(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); item.y -= step; syncInspector(); saveState(); render(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); item.y += step; syncInspector(); saveState(); render(); }
+  });
+
+  // =========================================================
+  // 11. UI ACTIONS & SIDEBAR BINDINGS
+  // =========================================================
+  function getRoomSpawnPos(roomKey) {
+    const { totalW, livingZoneH } = getTotals();
+    const map = {
+      living: { x: dims.bed1W + dims.livingW * 0.5, y: dims.bed2H + dims.bathH + dims.bed1H * 0.55 },
+      bed1: { x: dims.bed1W * 0.5, y: dims.bed2H + dims.bathH + dims.bed1H * 0.55 },
+      bed2: { x: dims.bed2W * 0.45, y: dims.bed2H * 0.55 },
+      kitchen: { x: dims.bed1W + dims.livingW * 0.42, y: dims.topRightNotchH + 1800 },
+      balcony: { x: 1400, y: livingZoneH + dims.balcH * 0.5 }
+    };
+    const base = map[roomKey] || map.living;
+    // Slight jitter so consecutive items don't stack invisibly
+    return {
+      x: Math.round((base.x + (Math.random() - 0.5) * 160) / 50) * 50,
+      y: Math.round((base.y + (Math.random() - 0.5) * 160) / 50) * 50
+    };
+  }
+
+  function addFurniture(spec) {
+    const pos = getRoomSpawnPos(spec.room || 'living');
+    const id = 'f_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+    const newItem = {
+      id,
+      name: spec.name || '새 가구',
+      x: pos.x,
+      y: pos.y,
+      w: Number(spec.w) || 1000,
+      d: Number(spec.d) || 600,
+      h: Number(spec.h) || 750,
+      rot: 0,
+      style: spec.style || 'box',
+      color: spec.color || '#c8a882'
+    };
+    furniture.push(newItem);
+    selectItem(id);
+    saveState();
+    render();
+    // On mobile/tablet, close drawer automatically so the user sees the newly added furniture right away
+    if (window.innerWidth < 1024) closeMobileSidebar();
+  }
+
+  function deleteItem(id) {
+    furniture = furniture.filter(f => f.id !== id);
+    if (selectedId === id) selectedId = null;
+    refreshPlacedList();
+    syncInspector();
+    saveState();
+    render();
+  }
+
+  function duplicateItem(id) {
+    const src = furniture.find(f => f.id === id);
+    if (!src) return;
+    const copy = { ...src, id: 'f_' + Date.now(), x: src.x + 150, y: src.y + 150 };
+    furniture.push(copy);
+    selectItem(copy.id);
+    saveState();
+    render();
+  }
+
+  function selectItem(id) {
+    selectedId = id;
+    refreshPlacedList();
+    syncInspector();
+    render();
+  }
+
+  function syncInspector() {
+    const item = furniture.find(f => f.id === selectedId);
+    const bar = document.getElementById('quickActionBar');
+    const box = document.getElementById('inspectorBox');
+    const hint = document.getElementById('noSelectionHint');
+
+    if (!item) {
+      bar.classList.add('hidden');
+      bar.classList.remove('flex');
+      box.classList.add('hidden');
+      hint.classList.remove('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    bar.classList.add('flex');
+    document.getElementById('quickName').textContent = item.name;
+    document.getElementById('quickSize').textContent = `${item.w}×${item.d}×${item.h}mm`;
+
+    box.classList.remove('hidden');
+    hint.classList.add('hidden');
+    document.getElementById('editName').value = item.name;
+    document.getElementById('editW').value = item.w;
+    document.getElementById('editD').value = item.d;
+    document.getElementById('editH').value = item.h;
+    document.getElementById('editX').value = item.x;
+    document.getElementById('editY').value = item.y;
+    document.getElementById('editRot').value = item.rot || 0;
+    document.getElementById('editColor').value = item.color;
+
+    const arch = buildArchitecture();
+    const isCol = checkCollision(item, arch.solidRects);
+    document.getElementById('collisionBadge').classList.toggle('hidden', !isCol);
+  }
+
+  function refreshPlacedList() {
+    document.getElementById('itemCount').textContent = furniture.length;
+    const list = document.getElementById('placedList');
+    list.innerHTML = '';
+    if (furniture.length === 0) {
+      list.innerHTML = '<div class="text-xs text-[var(--muted-foreground)] py-4 text-center">배치된 가구가 없습니다.</div>';
+      return;
+    }
+    const arch = buildArchitecture();
+    for (const item of furniture) {
+      const isSel = item.id === selectedId;
+      const isCol = checkCollision(item, arch.solidRects);
+      const row = document.createElement('div');
+      row.className = `flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border text-xs cursor-pointer transition ${
+        isSel ? 'border-[var(--primary)] bg-[var(--secondary)]' : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)]/50'
+      }`;
+      row.innerHTML = `
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-3 h-3 rounded-sm shrink-0 border border-black/20" style="background:${item.color}"></span>
+          <div class="min-w-0">
+            <div class="font-medium truncate">${item.name} ${isCol ? '<span class="text-[var(--error)]">⚠</span>' : ''}</div>
+            <div class="text-[11px] font-mono text-[var(--muted-foreground)]">${item.w}×${item.d}×${item.h}</div>
+          </div>
+        </div>
+        <button data-del="${item.id}" class="text-[var(--muted-foreground)] hover:text-[var(--error)] px-1" title="삭제">✕</button>
+      `;
+      row.addEventListener('click', (e) => {
+        if (e.target.dataset.del) {
+          e.stopPropagation();
+          deleteItem(e.target.dataset.del);
+        } else {
+          selectItem(item.id);
+        }
+      });
+      list.appendChild(row);
+    }
+  }
+
+  // Build Preset Catalog UI
+  function buildPresetUI() {
+    const container = document.getElementById('presetCatalog');
+    container.innerHTML = '';
+    for (const grp of PRESET_GROUPS) {
+      const sec = document.createElement('div');
+      sec.className = 'space-y-1.5';
+      sec.innerHTML = `<div class="text-xs font-semibold text-[var(--foreground)]">${grp.title}</div>`;
+      const grid = document.createElement('div');
+      grid.className = 'grid grid-cols-2 gap-1.5';
+      for (const p of grp.items) {
+        const btn = document.createElement('button');
+        btn.className = 'text-left p-2 rounded-md border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] hover:bg-[var(--secondary)]/60 transition';
+        btn.innerHTML = `
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-sm shrink-0 border border-black/20" style="background:${p.color}"></span>
+            <span class="text-xs font-medium truncate">${p.name}</span>
+          </div>
+          <div class="text-[11px] font-mono text-[var(--muted-foreground)] mt-0.5">${p.w}×${p.d}×${p.h}</div>
+        `;
+        btn.addEventListener('click', () => addFurniture(p));
+        grid.appendChild(btn);
+      }
+      sec.appendChild(grid);
+      container.appendChild(sec);
+    }
+  }
+
+  // Bind Tabs
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.remove('border-[var(--primary)]', 'text-[var(--foreground)]');
+        b.classList.add('border-transparent', 'text-[var(--muted-foreground)]');
+      });
+      btn.classList.add('border-[var(--primary)]', 'text-[var(--foreground)]');
+      btn.classList.remove('border-transparent', 'text-[var(--muted-foreground)]');
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('tab-' + btn.dataset.tab).classList.remove('hidden');
+    });
+  });
+
+  // Custom Furniture Add
+  document.getElementById('btnAddCustom').addEventListener('click', () => {
+    addFurniture({
+      name: document.getElementById('customName').value.trim() || '내 가구',
+      w: Number(document.getElementById('customW').value) || 1000,
+      d: Number(document.getElementById('customD').value) || 600,
+      h: Number(document.getElementById('customH').value) || 800,
+      style: document.getElementById('customStyle').value,
+      color: document.getElementById('customColor').value,
+      room: document.getElementById('customRoom').value
+    });
+  });
+
+  // Inspector Edits
+  const bindEdit = (id, key, isNum = true) => {
+    document.getElementById(id).addEventListener('input', (e) => {
+      const item = furniture.find(f => f.id === selectedId);
+      if (!item) return;
+      item[key] = isNum ? (Number(e.target.value) || 0) : e.target.value;
+      document.getElementById('quickName').textContent = item.name;
+      document.getElementById('quickSize').textContent = `${item.w}×${item.d}×${item.h}mm`;
+      refreshPlacedList();
+      saveState();
+      render();
+    });
+  };
+  bindEdit('editName', 'name', false);
+  bindEdit('editW', 'w', true);
+  bindEdit('editD', 'd', true);
+  bindEdit('editH', 'h', true);
+  bindEdit('editX', 'x', true);
+  bindEdit('editY', 'y', true);
+  bindEdit('editRot', 'rot', true);
+  bindEdit('editColor', 'color', false);
+
+  // Quick Action Buttons
+  const rotateSelected = (deg) => {
+    const item = furniture.find(f => f.id === selectedId);
+    if (!item) return;
+    item.rot = ((item.rot || 0) + deg + 360) % 360;
+    syncInspector(); saveState(); render();
+  };
+  document.getElementById('btnQuickRotL').addEventListener('click', () => rotateSelected(-90));
+  document.getElementById('btnQuickRotR').addEventListener('click', () => rotateSelected(90));
+  document.getElementById('btnEditRot90').addEventListener('click', () => rotateSelected(90));
+  document.getElementById('btnQuickDup').addEventListener('click', () => selectedId && duplicateItem(selectedId));
+  document.getElementById('btnEditDup').addEventListener('click', () => selectedId && duplicateItem(selectedId));
+  document.getElementById('btnQuickDel').addEventListener('click', () => selectedId && deleteItem(selectedId));
+  document.getElementById('btnEditDel').addEventListener('click', () => selectedId && deleteItem(selectedId));
+
+  // Camera Presets & Angle Sliders
+  function syncCameraSliders() {
+    const tiltDeg = cam.is2D ? 90 : Math.round(cam.elevation * 180 / Math.PI);
+    let yawDeg = Math.round(((cam.azimuth * 180 / Math.PI) % 360 + 540) % 360 - 180);
+    const sTilt = document.getElementById('sliderTilt');
+    const sYaw = document.getElementById('sliderYaw');
+    if (sTilt) sTilt.value = Math.min(89, Math.max(0, tiltDeg));
+    if (sYaw) sYaw.value = yawDeg;
+    const rTilt = document.getElementById('readoutTilt');
+    const rYaw = document.getElementById('readoutYaw');
+    if (rTilt) rTilt.textContent = `${tiltDeg}°`;
+    if (rYaw) rYaw.textContent = `${yawDeg}°`;
+  }
+
+  document.getElementById('sliderTilt').addEventListener('input', (e) => {
+    const deg = Number(e.target.value);
+    cam.is2D = false;
+    cam.elevation = deg * Math.PI / 180;
+    document.getElementById('readoutTilt').textContent = `${deg}°`;
+    setActiveViewBtn('');
+    render();
+  });
+
+  document.getElementById('sliderYaw').addEventListener('input', (e) => {
+    const deg = Number(e.target.value);
+    cam.is2D = false;
+    cam.azimuth = deg * Math.PI / 180;
+    document.getElementById('readoutYaw').textContent = `${deg}°`;
+    setActiveViewBtn('');
+    render();
+  });
+
+  function setModeUI() {
+    document.getElementById('orbitControlBox').classList.toggle('hidden', cam.isFP);
+    document.getElementById('fpControlBox').classList.toggle('hidden', !cam.isFP);
+    document.getElementById('fpControlBox').classList.toggle('flex', cam.isFP);
+    document.getElementById('fpMiniBox').classList.toggle('hidden', !cam.isFP);
+    document.getElementById('fpMiniBox').classList.toggle('flex', cam.isFP);
+    if (cam.isFP) {
+      document.getElementById('quickActionBar').classList.add('hidden');
+      document.getElementById('quickActionBar').classList.remove('flex');
+    }
+  }
+
+  function setActiveViewBtn(id) {
+    ['btnView3D', 'btnViewEye', 'btnViewFP', 'btnViewTop'].forEach(bid => {
+      const el = document.getElementById(bid);
+      if (!el) return;
+      if (bid === id) {
+        el.classList.add('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
+        el.classList.remove('bg-[var(--card)]', 'text-[var(--foreground)]');
+      } else {
+        el.classList.remove('bg-[var(--primary)]', 'text-[var(--primary-foreground)]');
+        el.classList.add('bg-[var(--card)]', 'text-[var(--foreground)]');
+      }
+    });
+  }
+
+  document.getElementById('btnView3D').addEventListener('click', () => {
+    cam = { ...DEFAULT_CAM };
+    setActiveViewBtn('btnView3D');
+    setModeUI();
+    syncCameraSliders();
+    render();
+  });
+  document.getElementById('btnViewEye').addEventListener('click', () => {
+    const { totalW, totalH } = getTotals();
+    cam = { ...DEFAULT_CAM, is2D: false, isFP: false, azimuth: -0.35, elevation: 0.14, targetX: totalW * 0.5, targetY: totalH * 0.52, zoom: 1.25 };
+    setActiveViewBtn('btnViewEye');
+    setModeUI();
+    syncCameraSliders();
+    render();
+  });
+  document.getElementById('btnViewFP').addEventListener('click', () => {
+    cam.is2D = false;
+    cam.isFP = true;
+    setActiveViewBtn('btnViewFP');
+    setModeUI();
+    render();
+  });
+  document.getElementById('btnViewTop').addEventListener('click', () => {
+    const { totalW, totalH } = getTotals();
+    cam = { ...DEFAULT_CAM, is2D: true, isFP: false, targetX: totalW / 2, targetY: totalH / 2, zoom: 1.0 };
+    setActiveViewBtn('btnViewTop');
+    setModeUI();
+    syncCameraSliders();
+    render();
+  });
+
+  // First-person controls bindings
+  document.querySelectorAll('.fp-spot').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const sp = FP_SPOTS[btn.dataset.spot];
+      if (!sp) return;
+      fp.x = sp.x; fp.y = sp.y; fp.yaw = sp.yaw; fp.pitch = sp.pitch;
+      render();
+    });
+  });
+  document.getElementById('sliderEyeH').addEventListener('input', (e) => {
+    fp.z = Number(e.target.value);
+    document.getElementById('readoutEyeH').textContent = `${Math.round(fp.z / 10)}cm`;
+    render();
+  });
+  document.getElementById('btnWalkFwd').addEventListener('click', () => walkFP(320, 0));
+  document.getElementById('btnWalkBack').addEventListener('click', () => walkFP(-320, 0));
+  document.getElementById('btnWalkLeft').addEventListener('click', () => walkFP(0, -320));
+  document.getElementById('btnWalkRight').addEventListener('click', () => walkFP(0, 320));
+
+  document.getElementById('miniMap').addEventListener('click', (e) => {
+    const mm = e.currentTarget;
+    const rect = mm.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const { totalW, totalH } = getTotals();
+    const pad = 6;
+    const scale = Math.min((mm.width - pad * 2) / totalW, (mm.height - pad * 2) / totalH);
+    const ox = (mm.width - totalW * scale) / 2;
+    const oy = (mm.height - totalH * scale) / 2;
+    const wx = (mx - ox) / scale;
+    const wy = (my - oy) / scale;
+    if (wx > 200 && wx < totalW - 200 && wy > 200 && wy < totalH - 200) {
+      fp.x = Math.round(wx);
+      fp.y = Math.round(wy);
+      render();
+    }
+  });
+
+  // Top Controls
+  document.getElementById('wallModeSelect').addEventListener('change', (e) => {
+    wallMode = e.target.value;
+    render();
+  });
+  document.getElementById('btnToggleDims').addEventListener('click', (e) => {
+    showDims = !showDims;
+    e.target.textContent = showDims ? '치수 ON' : '치수 OFF';
+    render();
+  });
+  document.getElementById('btnToggleSnap').addEventListener('click', (e) => {
+    snapEnabled = !snapEnabled;
+    e.target.textContent = snapEnabled ? '스냅 ON' : '스냅 OFF';
+  });
+  const toggleTheme = () => {
+    const isDark = document.documentElement.classList.toggle('dark');
+    const icon = isDark ? '☀️' : '🌙';
+    const b1 = document.getElementById('btnToggleTheme');
+    const b2 = document.getElementById('btnToggleThemeMob');
+    if (b1) b1.textContent = icon;
+    if (b2) b2.textContent = icon;
+    render();
+  };
+  document.getElementById('btnToggleTheme').addEventListener('click', toggleTheme);
+  document.getElementById('btnToggleThemeMob').addEventListener('click', toggleTheme);
+
+  const openMobileSidebar = (tabName = null) => {
+    const sb = document.getElementById('sidebar');
+    sb.classList.remove('hidden');
+    sb.classList.add('flex');
+    if (tabName) {
+      const btn = document.querySelector(`.tab-btn[data-tab="${tabName}"]`);
+      if (btn) btn.click();
+    }
+  };
+  const closeMobileSidebar = () => {
+    const sb = document.getElementById('sidebar');
+    sb.classList.add('hidden');
+    sb.classList.remove('flex');
+  };
+
+  document.getElementById('btnToggleSidebar').addEventListener('click', () => openMobileSidebar());
+  document.getElementById('btnToggleSidebarTab').addEventListener('click', () => openMobileSidebar());
+  document.getElementById('btnCloseSidebar').addEventListener('click', closeMobileSidebar);
+  document.getElementById('btnQuickEditMob').addEventListener('click', () => openMobileSidebar('edit'));
+  document.getElementById('btnLoadSampleMob').addEventListener('click', () => {
+    document.getElementById('btnLoadSample').click();
+    closeMobileSidebar();
+  });
+  document.getElementById('btnClearAllMob').addEventListener('click', () => {
+    document.getElementById('btnClearAll').click();
+    closeMobileSidebar();
+  });
+  document.getElementById('btnToggleAngles').addEventListener('click', () => {
+    const body = document.getElementById('angleSliderBody');
+    const chev = document.getElementById('angleChevron');
+    const isHidden = body.classList.toggle('hidden');
+    body.classList.toggle('flex', !isHidden);
+    chev.textContent = isHidden ? '▾' : '▴';
+  });
+  document.getElementById('btnZoomIn').addEventListener('click', () => { cam.zoom = Math.min(3.5, cam.zoom * 1.18); render(); });
+  document.getElementById('btnZoomOut').addEventListener('click', () => { cam.zoom = Math.max(0.45, cam.zoom * 0.85); render(); });
+  document.getElementById('btnResetCam').addEventListener('click', () => { cam = { ...DEFAULT_CAM }; setActiveViewBtn('btnView3D'); setModeUI(); syncCameraSliders(); render(); });
+  document.getElementById('btnLoadSample').addEventListener('click', () => {
+    furniture = SAMPLE_FURNITURE.map(f => ({ ...f }));
+    selectedId = null;
+    refreshPlacedList(); syncInspector(); saveState(); render();
+  });
+  document.getElementById('btnClearAll').addEventListener('click', () => {
+    furniture = [];
+    selectedId = null;
+    refreshPlacedList(); syncInspector(); saveState(); render();
+  });
+
+  // Mobile sidebar toggle handled above
+
+  // JSON Export/Import
+  document.getElementById('btnExportJSON').addEventListener('click', () => {
+    const box = document.getElementById('jsonBox');
+    box.classList.toggle('hidden');
+    if (!box.classList.contains('hidden')) {
+      document.getElementById('jsonArea').value = JSON.stringify({ dims, furniture }, null, 2);
+    }
+  });
+  document.getElementById('btnCopyJSON').addEventListener('click', () => {
+    const area = document.getElementById('jsonArea');
+    area.select();
+    navigator.clipboard?.writeText(area.value);
+  });
+  document.getElementById('btnImportJSON').addEventListener('click', () => {
+    try {
+      const parsed = JSON.parse(document.getElementById('jsonArea').value);
+      if (parsed.dims) dims = { ...DEFAULT_DIMS, ...parsed.dims };
+      if (Array.isArray(parsed.furniture)) furniture = parsed.furniture;
+      syncDimInputs(); refreshPlacedList(); syncInspector(); saveState(); render();
+    } catch (err) {
+      alert('JSON 형식이 올바르지 않습니다.');
+    }
+  });
+
+  // Real Measurement Calibration Inputs
+  function syncDimInputs() {
+    document.querySelectorAll('.dim-input').forEach(inp => {
+      inp.value = dims[inp.dataset.dim];
+    });
+    const { totalW, totalH } = getTotals();
+    document.getElementById('dimsSubtitle').textContent =
+      `현재 평면 ${totalW.toLocaleString()} × ${totalH.toLocaleString()} mm · 드래그로 가구 이동 / 빈 공간 드래그로 3D 회전`;
+  }
+  document.querySelectorAll('.dim-input').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const val = Number(inp.value);
+      if (val >= 50 && val <= 10000) {
+        dims[inp.dataset.dim] = val;
+        syncDimInputs(); saveState(); render();
+      }
+    });
+  });
+  document.getElementById('btnResetDims').addEventListener('click', () => {
+    dims = { ...DEFAULT_DIMS };
+    syncDimInputs(); saveState(); render();
+  });
+
+  // Theme & Resize Sync
+  window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('themechange', render);
+
+  // Init
+  buildPresetUI();
+  syncDimInputs();
+  syncCameraSliders();
+  refreshPlacedList();
+  syncInspector();
+  resizeCanvas();
+})();
+</script>
+</body>
+</html>
